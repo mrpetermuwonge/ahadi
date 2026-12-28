@@ -12,11 +12,14 @@
   "observability": { "enabled": true },
   // Background jobs (UTC). Every 30 minutes so the free Neon database can sleep in between; 23:00 UTC = 02:00 Kampala.
   "triggers": { "crons": ["*/30 * * * *", "0 23 * * *"] },
-  // Settings that are not secret. APP_SECRET and CRON_SECRET are secrets: add them in the Cloudflare dashboard.
+  // Settings that are not secret. APP_SECRET, CRON_SECRET and ADMIN_PHONES are kept
+  // as secrets in the Cloudflare dashboard (this repository is public).
   "vars": {
-    "APP_URL": "https://ahadipledges.com",
+    "APP_URL": "https://test.ahadipledges.com",
     "INTERNAL_CRON": "false",
-    "OTP_SHOW_ON_SCREEN": "false",
+    // Test mode: login codes show on screen. Only safe because Cloudflare Access locks test.ahadipledges.com, and
+    // cloudflare/worker.ts refuses every other address while this is on. Set to "false" before going public.
+    "OTP_SHOW_ON_SCREEN": "true",
     "WHATSAPP_PROVIDER": "console",
     "EMAIL_PROVIDER": "console",
     "SMS_PROVIDER": "console",

@@ -7,8 +7,19 @@ import { default as app } from '../.open-next/worker.js';
 
 const DAILY = '0 23 * * *';
 
+/**
+ * While login codes show on screen, anyone who can open the site can log in as anyone. So in that mode the app only
+ * answers on this address, which Cloudflare Access locks to the testers.
+ */
+const TEST_HOST = 'test.ahadipledges.com';
+const refused = (req: Request, env: Record<string, any>) =>
+  env.OTP_SHOW_ON_SCREEN === 'true' && new URL(req.url).hostname !== TEST_HOST;
+
 export default {
-  fetch: app.fetch,
+  async fetch(req: Request, env: Record<string, any>, ctx: any): Promise<Response> {
+    if (refused(req, env)) return new Response('Ahadi is in test mode and not open here yet.', { status: 403 });
+    return app.fetch(req, env, ctx);
+  },
   async scheduled(event: { cron: string }, env: Record<string, any>, ctx: any) {
     if (!env.CRON_SECRET || !env.HYPERDRIVE) {
       console.warn('[cron] skipped: CRON_SECRET or the database is not set up yet');
