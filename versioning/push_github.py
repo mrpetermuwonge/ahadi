@@ -13,7 +13,7 @@ import datetime, json, os, shutil, subprocess, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 REPO = os.path.join(ROOT, 'ahadi-github')
 VERS = os.path.join(ROOT, 'Ahadi Versions')
-SKIP = {'node_modules', '.next', '.next-e2e', '.data', '.env', '.env.local', '.claude', 'coverage'}
+SKIP = {'node_modules', '.next', '.next-e2e', '.data', '.env', '.env.local', '.claude', 'coverage', '.open-next', '.wrangler', '.dev.vars', '.ahadi-synced'}
 
 
 def git(*args, inp=None, env=None):
@@ -32,6 +32,7 @@ if not h or not os.path.isdir(src):
 if f'v{v}' in git('tag').split():
     sys.exit(f'v{v} is already on GitHub')
 
+git('pull', '--ff-only', 'origin', 'main')
 for n in os.listdir(REPO):
     if n != '.git':
         p = os.path.join(REPO, n)

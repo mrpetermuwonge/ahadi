@@ -1,8 +1,28 @@
-# Ahadi v1.31 – Changes
+# Ahadi v1.32 – Changes
 
-*19 Nov 2026 · Data flow review: 14 fixes to money, privacy and database rules*
+*28 Dec 2026 · Ahadi runs on Cloudflare with a hosted database*
 
-## Latest changes in this version (v1.31)
+## Latest changes in this version (v1.32)
+
+- Upgraded to Next.js 16, React 19 and Zod 4, and fixed everything the upgrade broke (installing, type checks, pages and links that read their address, spreadsheet export and upload).
+- Ahadi now runs on Cloudflare Workers. Every push to main on GitHub is built and deployed automatically.
+- Hosted PostgreSQL database at Neon (Frankfurt), connected through Cloudflare Hyperdrive with query caching off, so balances and logins are never stale. No demo data in it.
+- Background jobs run from Cloudflare's scheduler: payments and reminders every 30 minutes, reconciliation and clean-up at 02:00 Kampala.
+- Private test site test.ahadipledges.com, locked by Cloudflare Access to invited emails. Login codes show on screen there only; every other address is refused while that is on.
+- Secrets: .env.local is no longer in the GitHub repository. APP_SECRET, CRON_SECRET and the admin phone are kept as secrets in Cloudflare.
+- New "Get latest Ahadi.bat": one double-click brings the newest version from GitHub into Ahadi Latest and saves its numbered folder. Files you edited yourself are kept aside first.
+- 93 unit tests and 20 browser tests pass, the browser tests on the Cloudflare version. Setup notes: docs/cloudflare.md.
+
+---
+
+## Earlier versions (for reference)
+
+Each section below happened in an earlier version, shown newest first.
+
+<!-- Changes made in v1.31 (19 Nov 2026) -->
+### v1.31 · 19 Nov 2026 · Data flow review: 14 fixes to money, privacy and database rules
+
+> Happened in **v1.31**, not in this version.
 
 - "This is not my pledge" now leaves every flow: no payment or amount change on it (that could have made the books show a negative pledge), not counted as a supporter or towards the free-plan limit, not on the public supporters list, not shown as "Paid" in My pledges, and the committee list marks it without counting it as paid. If the person later pledges themselves, the same record reopens with the new amount.
 - Admin analytics and the Admin pledge export now take amounts from the books and leave rejected pledges out (a rejected pledge used to show as fully paid). The staff pledger lookup marks rejected pledges. Event exports leave them out.
@@ -17,12 +37,7 @@
 - A person recorded by the committee gives their own consent when they confirm the pledge.
 - Adding a phone that was invited as Ahadi staff keeps the staff role, and moves any Support work assigned to it (it used to drop the role or fail).
 - Before the database update the live database was copied to .data/pglite-before-v1.31. 10 new unit tests (93 in total) and 1 new browser test (20 in total), all passing on a production build.
-
----
-
-## Earlier versions (for reference)
-
-Each section below happened in an earlier version, shown newest first.
+<!-- End of v1.31 -->
 
 <!-- Changes made in v1.30 (18 Nov 2026) -->
 ### v1.30 · 18 Nov 2026 · Clear Log in button, and saved messages no longer vanish

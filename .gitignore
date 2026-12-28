@@ -10,3 +10,5 @@ coverage/
 .open-next/
 .wrangler/
 .dev.vars*
+.ahadi-synced
+__pycache__/

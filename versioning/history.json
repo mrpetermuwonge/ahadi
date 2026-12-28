@@ -427,5 +427,21 @@
       "Adding a phone that was invited as Ahadi staff keeps the staff role, and moves any Support work assigned to it (it used to drop the role or fail).",
       "Before the database update the live database was copied to .data/pglite-before-v1.31. 10 new unit tests (93 in total) and 1 new browser test (20 in total), all passing on a production build."
     ]
+  },
+  {
+    "version": "1.32",
+    "date": "28 Dec 2026",
+    "title": "Ahadi runs on Cloudflare with a hosted database",
+    "code_saved": true,
+    "changes": [
+      "Upgraded to Next.js 16, React 19 and Zod 4, and fixed everything the upgrade broke (installing, type checks, pages and links that read their address, spreadsheet export and upload).",
+      "Ahadi now runs on Cloudflare Workers. Every push to main on GitHub is built and deployed automatically.",
+      "Hosted PostgreSQL database at Neon (Frankfurt), connected through Cloudflare Hyperdrive with query caching off, so balances and logins are never stale. No demo data in it.",
+      "Background jobs run from Cloudflare's scheduler: payments and reminders every 30 minutes, reconciliation and clean-up at 02:00 Kampala.",
+      "Private test site test.ahadipledges.com, locked by Cloudflare Access to invited emails. Login codes show on screen there only; every other address is refused while that is on.",
+      "Secrets: .env.local is no longer in the GitHub repository. APP_SECRET, CRON_SECRET and the admin phone are kept as secrets in Cloudflare.",
+      "New \"Get latest Ahadi.bat\": one double-click brings the newest version from GitHub into Ahadi Latest and saves its numbered folder. Files you edited yourself are kept aside first.",
+      "93 unit tests and 20 browser tests pass, the browser tests on the Cloudflare version. Setup notes: docs/cloudflare.md."
+    ]
   }
 ]
