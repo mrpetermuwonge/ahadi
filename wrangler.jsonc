@@ -21,7 +21,7 @@
     "EMAIL_PROVIDER": "console",
     "SMS_PROVIDER": "console",
     "PAYMENT_PROVIDERS": "mock"
-  }
-  // Database: once the Hyperdrive connection to Neon exists, add:
-  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<hyperdrive id>" }]
+  },
+  // Database: the Hyperdrive connection "ahadi-db" to Neon (query caching off).
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "d1eb04b1ab7c4413b32300e77d6ada08" }]
 }
