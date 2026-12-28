@@ -12,7 +12,8 @@ import { PayStatus } from './PayStatus';
 export const metadata = { title: 'Payment', robots: { index: false } };
 
 /** Payment status screen for pledges and for organizer purchases (Event Pass, SMS credits). */
-export default async function PayPage({ params }: { params: { id: string } }) {
+export default async function PayPage(__ctx: { params: Promise<{ id: string }> }) {
+  const params = await __ctx.params;
   const db = await getDb();
   const p = await getPayment(db, params.id);
   if (!p) notFound();
@@ -31,7 +32,7 @@ export default async function PayPage({ params }: { params: { id: string } }) {
       <header className="mx-auto max-w-md px-4 py-3"><Logo /></header>
       <nav className="mx-auto max-w-md px-4 flex items-center justify-between gap-3">
         <BackLink fallback={backHref} />
-        {ctx.pledger_name && <PledgerBadge name={ctx.pledger_name} phone={ctx.pledger_phone} label={getT().t('mine.title')} tag={getT().t('badge.pledger')} />}
+        {ctx.pledger_name && <PledgerBadge name={ctx.pledger_name} phone={ctx.pledger_phone} label={(await getT()).t('mine.title')} tag={(await getT()).t('badge.pledger')} />}
       </nav>
       <main className="mx-auto max-w-md px-4 pb-10">
         <PayStatus

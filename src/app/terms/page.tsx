@@ -5,8 +5,8 @@ import { getT } from '@/i18n/server';
 export const metadata = { title: 'Terms of use' };
 
 /** Draft terms. Must be reviewed by a Ugandan lawyer before launch (payments licensing, liability). */
-export default function Terms() {
-  const { t } = getT();
+export default async function Terms() {
+  const { t } = (await getT());
   return (
     <div className="mx-auto max-w-2xl px-4 py-6">
       <Logo />

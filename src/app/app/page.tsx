@@ -28,9 +28,10 @@ function tabOf(e: { status: string; type: string }): string {
   return hit ?? 'community';
 }
 
-export default async function MyEventsPage({ searchParams }: { searchParams: { tab?: string } }) {
+export default async function MyEventsPage({ searchParams: __sp }: { searchParams: Promise<{ tab?: string }> }) {
+  const searchParams = await __sp;
   const user = await requireUser('/app');
-  const { t } = getT();
+  const { t } = (await getT());
   const all = await myEvents(await getDb(), user.id);
   const tab = TABS.some((x) => x.id === searchParams.tab) ? searchParams.tab! : 'all';
   const events = tab === 'all' ? all : all.filter((e) => tabOf(e) === tab);

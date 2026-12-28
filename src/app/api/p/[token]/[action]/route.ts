@@ -12,10 +12,11 @@ import { api, jsonError } from '@/lib/web';
  * Same rule as the page itself: only with a fresh code-verification for the pledge's own number.
  */
 async function allowed(token: string) {
-  return canViewPledge(await getDb(), cookies().get(DEVICE_COOKIE)?.value, token);
+  return canViewPledge(await getDb(), (await cookies()).get(DEVICE_COOKIE)?.value, token);
 }
 
-export const POST = api(async (req, { params }: { params: { token: string; action: string } }) => {
+export const POST = api(async (req, __ctx: { params: Promise<{ token: string; action: string }> }) => {
+  const params = await __ctx.params;
   const db = await getDb();
   const { token, action } = params;
   if (!(await allowed(token))) return jsonError('verify_required', 403);
@@ -32,7 +33,8 @@ export const POST = api(async (req, { params }: { params: { token: string; actio
   return jsonError('not_found', 404);
 });
 
-export const GET = api(async (_req, { params }: { params: { token: string; action: string } }) => {
+export const GET = api(async (_req, __ctx: { params: Promise<{ token: string; action: string }> }) => {
+  const params = await __ctx.params;
   if (params.action !== 'export') return jsonError('not_found', 404);
   if (!(await allowed(params.token))) return jsonError('verify_required', 403);
   const data = await exportPledgerData(await getDb(), params.token);

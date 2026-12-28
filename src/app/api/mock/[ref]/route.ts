@@ -12,7 +12,8 @@ const Body = z.object({ outcome: z.enum(['success', 'fail', 'timeout', 'duplicat
  * It sends real signed webhooks through the same code path real gateways use.
  * "duplicate" delivers the success webhook twice and then a stale "failed" webhook out of order.
  */
-export const POST = api(async (req, { params }: { params: { ref: string } }) => {
+export const POST = api(async (req, __ctx: { params: Promise<{ ref: string }> }) => {
+  const params = await __ctx.params;
   if (!(process.env.PAYMENT_PROVIDERS || 'mock').split(',').includes('mock')) return jsonError('not_found', 404);
   const { outcome } = Body.parse(await req.json());
   const db = await getDb();

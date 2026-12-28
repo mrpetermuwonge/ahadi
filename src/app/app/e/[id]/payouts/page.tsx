@@ -12,11 +12,12 @@ import { PayoutForm } from './PayoutForm';
 import { AddPhone } from '@/components/AddPhone';
 import type { Key } from '@/i18n';
 
-export default async function PayoutsPage({ params }: { params: { id: string } }) {
+export default async function PayoutsPage(__ctx: { params: Promise<{ id: string }> }) {
+  const params = await __ctx.params;
   const user = await requireUser();
   const db = await getDb();
   const { event: e, perms } = await pageAccess(db, params.id, user, 'payouts.view');
-  const { t } = getT();
+  const { t } = (await getT());
   const totals = await eventTotals(db, e.id);
   const payouts = await db.query(
     `SELECT p.*, a.label, a.phone, a.bank_name, a.account_no FROM payouts p JOIN payout_accounts a ON a.id=p.account_id WHERE p.event_id=$1 ORDER BY p.created_at DESC`,

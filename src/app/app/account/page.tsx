@@ -8,7 +8,7 @@ export const metadata = { title: 'My account' };
 /** The organizer's own details: name (editable) and how they log in (phone / email, read-only). */
 export default async function AccountPage() {
   const user = await requireUser('/app/account');
-  const { t } = getT();
+  const { t } = (await getT());
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">{t('acct.title')}</h1>

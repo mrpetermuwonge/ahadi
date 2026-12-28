@@ -8,7 +8,8 @@ import { api, apiUser, jsonError } from '@/lib/web';
  * Upload a list of pledges made at a meeting (Excel .xlsx or CSV: Name, Phone, Amount, optional Due date and Paid).
  * ?preview=1 only reads and checks the file; without it the pledges are recorded and each person is notified.
  */
-export const POST = api(async (req, { params }: { params: { id: string } }) => {
+export const POST = api(async (req, __ctx: { params: Promise<{ id: string }> }) => {
+  const params = await __ctx.params;
   const user = await apiUser();
   const db = await getDb();
   const { event, perms } = await eventAccess(db, params.id, user, 'pledges.record');

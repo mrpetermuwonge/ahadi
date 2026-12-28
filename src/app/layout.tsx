@@ -33,8 +33,8 @@ export const viewport: Viewport = {
  * and a root loading boundary makes React rebuild the whole page: forms close and "Saved" messages vanish.
  * Put loading.tsx files in sub-folders instead (app/, admin/, e/[slug]/, my/, p/[token]/ … have their own).
  */
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  const locale = getLocale();
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = (await getLocale());
   return (
     <html lang={locale}>
       <body className="min-h-screen font-sans">

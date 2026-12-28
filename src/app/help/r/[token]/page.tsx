@@ -11,10 +11,11 @@ import { RequesterReply } from './RequesterReply';
 export const metadata = { title: 'Support request', robots: { index: false } };
 
 /** The person's private page for one support request: the conversation and a box to answer. */
-export default async function SupportRequestPage({ params }: { params: { token: string } }) {
+export default async function SupportRequestPage(__ctx: { params: Promise<{ token: string }> }) {
+  const params = await __ctx.params;
   const r = await requestByToken(await getDb(), params.token);
   if (!r) notFound();
-  const { t } = getT();
+  const { t } = (await getT());
   return (
     <div className="min-h-screen">
       <header className="mx-auto max-w-2xl flex items-center justify-between px-4 py-3"><Logo /><LangSwitcher /></header>

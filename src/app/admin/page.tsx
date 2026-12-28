@@ -57,9 +57,10 @@ const GROUPS: { key: string; label: Key; tabs: Tab[] }[] = [
   { key: 'data', label: 'ax.g.data', tabs: ['export', 'privacy', 'audit', 'settings', 'system'] },
 ];
 
-export default async function AdminPage({ searchParams }: { searchParams: { tab?: string; days?: string; q?: string; pq?: string; aq?: string; kind?: string; user?: string; pph?: string; failed?: string; req?: string; st?: string; mine?: string } }) {
+export default async function AdminPage({ searchParams: __sp }: { searchParams: Promise<{ tab?: string; days?: string; q?: string; pq?: string; aq?: string; kind?: string; user?: string; pph?: string; failed?: string; req?: string; st?: string; mine?: string }> }) {
+  const searchParams = await __sp;
   const user = await requireAdmin();
-  const { t } = getT();
+  const { t } = (await getT());
   const perms = adminPermissionsFor(user);
   const role = adminRoleOf(user)!;
   // Export only appears for roles that may take at least one kind of data.
@@ -155,8 +156,8 @@ export default async function AdminPage({ searchParams }: { searchParams: { tab?
   );
 }
 
-function Empty() {
-  const { t } = getT();
+async function Empty() {
+  const { t } = (await getT());
   return <p className="card p-6 text-muted text-center">{t('adm.none')}</p>;
 }
 
@@ -178,7 +179,7 @@ function Bar({ value, max, className = 'bg-brand' }: { value: number; max: numbe
 }
 
 async function OverviewTab({ days, perms }: { days: number; perms: Perms }) {
-  const { t } = getT();
+  const { t } = (await getT());
   const a = await platformAnalytics(await getDb(), days);
   const m = (n: number) => formatMoney(n);
   const maxDay = Math.max(1, ...a.daily.map((d) => Math.max(d.pledged, d.collected)));
@@ -341,7 +342,7 @@ async function OverviewTab({ days, perms }: { days: number; perms: Perms }) {
 
 async function EventsTab({ perms, q }: { perms: Perms; q: string }) {
   const db = await getDb();
-  const { t } = getT();
+  const { t } = (await getT());
   const term = q.trim();
   // Urgent hospital / funeral events and homepage requests are pinned to the top for fast review.
   const events = await db.query(
@@ -411,7 +412,7 @@ async function EventsTab({ perms, q }: { perms: Perms; q: string }) {
 
 async function FlagsTab({ perms }: { perms: Perms }) {
   const db = await getDb();
-  const { t } = getT();
+  const { t } = (await getT());
   const flags = await db.query(`SELECT r.*, e.title, e.slug, e.frozen FROM reports r JOIN events e ON e.id=r.event_id WHERE r.status='open' ORDER BY r.created_at DESC`);
   if (flags.length === 0) return <Empty />;
   return (
@@ -435,7 +436,7 @@ async function FlagsTab({ perms }: { perms: Perms }) {
 
 async function PayoutsTab({ perms }: { perms: Perms }) {
   const db = await getDb();
-  const { t } = getT();
+  const { t } = (await getT());
   const rows = await db.query(
     `SELECT p.*, e.title, e.type, e.verified, a.kind, a.phone, a.bank_name, a.account_no, COALESCE(r.name, r.phone) AS requester
        FROM payouts p JOIN events e ON e.id=p.event_id JOIN payout_accounts a ON a.id=p.account_id LEFT JOIN users r ON r.id=p.requested_by
@@ -466,7 +467,7 @@ async function PayoutsTab({ perms }: { perms: Perms }) {
 
 async function VerificationsTab({ perms }: { perms: Perms }) {
   const db = await getDb();
-  const { t } = getT();
+  const { t } = (await getT());
   const rows = await db.query(
     `SELECT v.*, e.title, e.urgent, COALESCE(u.phone, u.email) AS phone FROM verifications v LEFT JOIN events e ON e.id=v.event_id JOIN users u ON u.id=v.user_id
       WHERE v.status='pending' ORDER BY e.urgent DESC NULLS LAST, v.created_at`,
@@ -495,7 +496,7 @@ async function VerificationsTab({ perms }: { perms: Perms }) {
 
 async function RevenueTab() {
   const db = await getDb();
-  const { t } = getT();
+  const { t } = (await getT());
   const acc = await db.query<{ account: string; bal: number }>(
     `SELECT account, (-COALESCE(SUM(amount),0))::bigint AS bal FROM ledger_entries WHERE account LIKE 'ahadi_%revenue' GROUP BY account`,
   );
@@ -553,7 +554,7 @@ async function RevenueTab() {
 
 async function SettingsTab({ perms, userId }: { perms: Perms; userId: string }) {
   const db = await getDb();
-  const { t } = getT();
+  const { t } = (await getT());
   const s = await getSettings(db);
   const proposals = await db.query(
     `SELECT p.*, COALESCE(u.name, u.phone, u.email) AS who FROM setting_proposals p JOIN users u ON u.id=p.proposed_by WHERE p.status='pending' ORDER BY p.created_at`,
@@ -614,7 +615,7 @@ async function TemplatesSection() {
 
 async function ReconTab({ perms }: { perms: Perms }) {
   const db = await getDb();
-  const { t } = getT();
+  const { t } = (await getT());
   const rows = await db.query(`SELECT * FROM reconciliation_issues WHERE resolved=false ORDER BY created_at DESC LIMIT 200`);
   return (
     <div className="space-y-4">
@@ -661,7 +662,7 @@ async function AuditTab() {
 }
 
 async function TeamTab({ perms, userId }: { perms: Perms; userId: string }) {
-  const { t } = getT();
+  const { t } = (await getT());
   const admins = await listAdmins(await getDb());
   const roles = ['super', 'finance', 'trust', 'support'] as const;
   return (
@@ -695,7 +696,7 @@ async function TeamTab({ perms, userId }: { perms: Perms; userId: string }) {
 
 async function PaymentsTab({ perms, q }: { perms: Perms; q: string }) {
   const db = await getDb();
-  const { t } = getT();
+  const { t } = (await getT());
   const term = q.trim();
   const digits = term.replace(/\D/g, '');
   const rows = await db.query(
@@ -748,7 +749,7 @@ async function PaymentsTab({ perms, q }: { perms: Perms; q: string }) {
 
 async function PrivacyTab({ perms }: { perms: Perms }) {
   const db = await getDb();
-  const { t } = getT();
+  const { t } = (await getT());
   const [c] = await db.query(
     `SELECT COUNT(*) FILTER (WHERE deleted_at IS NULL)::int AS active, COUNT(*) FILTER (WHERE deleted_at IS NOT NULL)::int AS erased,
             COUNT(*) FILTER (WHERE consent_version = $1)::int AS current_version FROM pledgers`, [PRIVACY_VERSION]);
@@ -790,7 +791,7 @@ async function PrivacyTab({ perms }: { perms: Perms }) {
 
 async function SystemTab({ perms, failed, fullPhones }: { perms: Perms; failed: boolean; fullPhones: boolean }) {
   const db = await getDb();
-  const { t } = getT();
+  const { t } = (await getT());
   const h = await health(db);
   const msgs = await recentMessages(db, failed, fullPhones);
   const runs = await opsRuns(db, 20);
@@ -861,7 +862,7 @@ async function SystemTab({ perms, failed, fullPhones }: { perms: Perms; failed: 
 const KINDS: AccountKind[] = ['all', 'organizers', 'committee', 'staff', 'suspended'];
 
 async function AccountsTab({ q, kind, pph, fullPhones }: { q: string; kind: AccountKind; pph: string; fullPhones: boolean }) {
-  const { t } = getT();
+  const { t } = (await getT());
   const k = KINDS.includes(kind) ? kind : 'all';
   const db = await getDb();
   const rows = await listAccounts(db, { q, kind: k });
@@ -942,7 +943,7 @@ async function AccountsTab({ q, kind, pph, fullPhones }: { q: string; kind: Acco
 }
 
 async function AccountTab({ perms, userId, me }: { perms: Perms; userId: string; me: string }) {
-  const { t } = getT();
+  const { t } = (await getT());
   const d = await accountDetail(await getDb(), userId);
   if (!d) return <Empty />;
   const u = d.user;
@@ -1003,7 +1004,7 @@ async function AccountTab({ perms, userId, me }: { perms: Perms; userId: string;
 }
 
 async function PartnersTab({ perms }: { perms: Perms }) {
-  const { t } = getT();
+  const { t } = (await getT());
   const rows = await allPartners(await getDb());
   const can = perms['partners.manage'];
   return (
@@ -1044,7 +1045,7 @@ async function PartnersTab({ perms }: { perms: Perms }) {
 const SUPPORT_FILTERS = ['open', 'waiting', 'resolved', 'all'] as const;
 
 async function SupportTab({ status, mine }: { status: string; mine: string | null }) {
-  const { t } = getT();
+  const { t } = (await getT());
   const st = (SUPPORT_FILTERS as readonly string[]).includes(status) ? (status as (typeof SUPPORT_FILTERS)[number]) : 'open';
   const rows = await listRequests(await getDb(), st, mine);
   return (
@@ -1081,7 +1082,7 @@ async function SupportTab({ status, mine }: { status: string; mine: string | nul
 }
 
 async function SupportRequestTab({ perms, id }: { perms: Perms; id: string }) {
-  const { t } = getT();
+  const { t } = (await getT());
   const d = await requestDetail(await getDb(), id);
   if (!d) return <Empty />;
   const r = d.request;

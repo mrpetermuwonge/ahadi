@@ -25,7 +25,7 @@ export const POST = api(async (req) => {
   const b = Body.parse(await req.json());
   const db = await getDb();
   // Every pledge needs a fresh one-time code for this exact number (verified in the last 15 minutes).
-  const useUp = await requireVerifiedForPledge(db, cookies().get(DEVICE_COOKIE)?.value, b.phone);
+  const useUp = await requireVerifiedForPledge(db, (await cookies()).get(DEVICE_COOKIE)?.value, b.phone);
   try {
     const r = await createPledge(db, { ...b, message: b.message ?? null, dueDate: b.dueDate ?? null });
     await useUp(); // one code, one pledge: the next pledge needs a new code
@@ -34,7 +34,7 @@ export const POST = api(async (req) => {
     // Same number already pledged here. If THIS device has proved it owns the number, take them to
     // their existing pledge; otherwise reveal nothing (the link was sent to the phone itself).
     if (e instanceof PledgeError && e.code === 'duplicate') {
-      const proved = await devicePhone(db, cookies().get(DEVICE_COOKIE)?.value);
+      const proved = await devicePhone(db, (await cookies()).get(DEVICE_COOKIE)?.value);
       const phone = normalizePhone(b.phone);
       if (proved && phone && proved === phone) {
         const [p] = await db.query(

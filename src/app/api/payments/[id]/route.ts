@@ -4,7 +4,8 @@ import { refreshPayment } from '@/lib/services/payments';
 import { api } from '@/lib/web';
 
 /** Payment status for the status screen. Pending payments are re-checked with the gateway server-side. */
-export const GET = api(async (_req, { params }: { params: { id: string } }) => {
+export const GET = api(async (_req, __ctx: { params: Promise<{ id: string }> }) => {
+  const params = await __ctx.params;
   const p = await refreshPayment(await getDb(), params.id);
   if (!p) return NextResponse.json({ error: 'not_found' }, { status: 404 });
   return NextResponse.json({

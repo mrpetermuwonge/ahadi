@@ -13,7 +13,8 @@ import { reportError } from '@/lib/monitor';
  *   retention      daily (data clean-up)
  *   backup         daily (embedded database copy)
  */
-export async function POST(req: Request, { params }: { params: { job: string } }) {
+export async function POST(req: Request, __ctx: { params: Promise<{ job: string }> }) {
+  const params = await __ctx.params;
   const secret = process.env.CRON_SECRET;
   if (!secret || !safeEqual(req.headers.get('x-cron-secret') ?? '', secret)) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   const db = await getDb();

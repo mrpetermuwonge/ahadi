@@ -6,7 +6,8 @@ import { processWebhook } from '@/lib/services/payments';
  * Gateway webhooks. No CSRF/origin check (gateways post server-to-server); instead every webhook is
  * verified by the provider adapter, replays are dropped, and amounts must match before money is recorded.
  */
-export async function POST(req: Request, { params }: { params: { provider: string } }) {
+export async function POST(req: Request, __ctx: { params: Promise<{ provider: string }> }) {
+  const params = await __ctx.params;
   if (!['mock', 'zengapay', 'dpo'].includes(params.provider)) return NextResponse.json({ error: 'unknown' }, { status: 404 });
   const raw = await req.text();
   try {

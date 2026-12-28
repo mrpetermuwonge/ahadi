@@ -60,7 +60,7 @@ export async function toXlsx(d: ExportData, t: T): Promise<Buffer> {
   for (const r of d.rows) ws.addRow(rowValues(r, t));
   for (const c of [3, 4, 5]) ws.getColumn(c).numFmt = '#,##0';
   ws.columns.forEach((c) => (c.width = 18));
-  return Buffer.from(await wb.xlsx.writeBuffer());
+  return Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer);
 }
 
 async function newPdf() {

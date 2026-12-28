@@ -9,7 +9,8 @@ import { EVENT_TYPES, isSombre, type EventType } from '@/lib/eventTypes';
 import { SettingsForm } from './SettingsForm';
 import { EventDetailsForm } from './EventDetailsForm';
 
-export default async function SettingsPage({ params }: { params: { id: string } }) {
+export default async function SettingsPage(__ctx: { params: Promise<{ id: string }> }) {
+  const params = await __ctx.params;
   const user = await requireUser();
   const db = await getDb();
   const { event: e } = await pageAccess(db, params.id, user, 'settings.manage');

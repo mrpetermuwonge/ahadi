@@ -29,12 +29,14 @@ async function me(token: string | undefined) {
   return { verified: true as const, phone, ...summary, name: summary.name ?? u?.name ?? null, runsEvents: roles.runsEvents || roles.isAdmin };
 }
 
-export const GET = api(async (_req, { params }: { params: { action: string } }) => {
+export const GET = api(async (_req, __ctx: { params: Promise<{ action: string }> }) => {
+  const params = await __ctx.params;
   if (params.action !== 'me') return jsonError('not_found', 404);
-  return NextResponse.json(await me(cookies().get(DEVICE_COOKIE)?.value), { headers: { 'cache-control': 'private, no-store' } });
+  return NextResponse.json(await me((await cookies()).get(DEVICE_COOKIE)?.value), { headers: { 'cache-control': 'private, no-store' } });
 });
 
-export const POST = api(async (req, { params }: { params: { action: string } }) => {
+export const POST = api(async (req, __ctx: { params: Promise<{ action: string }> }) => {
+  const params = await __ctx.params;
   const db = await getDb();
   const body = await req.json().catch(() => ({}));
   switch (params.action) {
@@ -45,8 +47,8 @@ export const POST = api(async (req, { params }: { params: { action: string } }) 
     }
     case 'verify': {
       const b = z.object({ phone: z.string().max(30), code: z.string().max(6) }).parse(body);
-      const { token } = await verifyPledger(db, b, cookies().get(DEVICE_COOKIE)?.value);
-      cookies().set(DEVICE_COOKIE, token, {
+      const { token } = await verifyPledger(db, b, (await cookies()).get(DEVICE_COOKIE)?.value);
+      (await cookies()).set(DEVICE_COOKIE, token, {
         httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: VERIFY_MINUTES * 60,
       });
       return NextResponse.json(await me(token));
@@ -59,16 +61,16 @@ export const POST = api(async (req, { params }: { params: { action: string } }) 
     }
     case 'pledge-verify': {
       const b = z.object({ token: z.string().min(10).max(64), code: z.string().max(6) }).parse(body);
-      const { token } = await verifyForPledge(db, b.token, b.code, cookies().get(DEVICE_COOKIE)?.value);
-      cookies().set(DEVICE_COOKIE, token, {
+      const { token } = await verifyForPledge(db, b.token, b.code, (await cookies()).get(DEVICE_COOKIE)?.value);
+      (await cookies()).set(DEVICE_COOKIE, token, {
         httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: VERIFY_MINUTES * 60,
       });
       return NextResponse.json({ ok: true });
     }
     case 'forget': {
-      const token = cookies().get(DEVICE_COOKIE)?.value;
+      const token = (await cookies()).get(DEVICE_COOKIE)?.value;
       if (token) await forgetDevice(db, token);
-      cookies().delete(DEVICE_COOKIE);
+      (await cookies()).delete(DEVICE_COOKIE);
       return NextResponse.json({ ok: true });
     }
   }

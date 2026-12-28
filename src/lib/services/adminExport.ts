@@ -267,5 +267,5 @@ export async function toXlsxWorkbook(
     }
     ws.getRow(1).font = { bold: true };
   }
-  return Buffer.from(await wb.xlsx.writeBuffer());
+  return Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer);
 }

@@ -17,7 +17,7 @@ export const SESSION_COOKIE = 'ahadi_session';
 
 export async function currentUser() {
   const db = await getDb();
-  return userFromToken(db, cookies().get(SESSION_COOKIE)?.value);
+  return userFromToken(db, (await cookies()).get(SESSION_COOKIE)?.value);
 }
 
 export async function requireUser(next?: string) {
@@ -45,7 +45,7 @@ export async function apiAdmin(perm: AdminPermission) {
  * The client shows "Confirm it's you", sends the code, and retries the action.
  */
 export async function requireStepUp() {
-  const ok = await hasFreshStepUp(await getDb(), cookies().get(SESSION_COOKIE)?.value);
+  const ok = await hasFreshStepUp(await getDb(), (await cookies()).get(SESSION_COOKIE)?.value);
   if (!ok) throw new AuthError('step_up_required');
 }
 

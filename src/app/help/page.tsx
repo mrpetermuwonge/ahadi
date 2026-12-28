@@ -19,8 +19,9 @@ const FAQ: { group: Key; items: number[] }[] = [
 ];
 
 /** Help: answers to common questions, then "Contact Ahadi" (with a private link to follow the answer). */
-export default function HelpPage({ searchParams }: { searchParams: { topic?: string } }) {
-  const { t } = getT();
+export default async function HelpPage({ searchParams: __sp }: { searchParams: Promise<{ topic?: string }> }) {
+  const searchParams = await __sp;
+  const { t } = (await getT());
   return (
     <div className="min-h-screen flex flex-col">
       <header className="mx-auto w-full max-w-3xl flex items-center justify-between px-4 py-3"><Logo /><div className="flex items-center gap-2"><ContactNav /><LangSwitcher /></div></header>

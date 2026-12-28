@@ -13,10 +13,11 @@ import type { Key } from '@/i18n';
 export const metadata = { title: 'Receipt' };
 
 /** Public receipt page. Shows the pledger name only if they did not choose to be anonymous. */
-export default async function ReceiptPage({ params }: { params: { no: string } }) {
+export default async function ReceiptPage(__ctx: { params: Promise<{ no: string }> }) {
+  const params = await __ctx.params;
   const r = await receiptData(params.no);
   if (!r) notFound();
-  const { t } = getT();
+  const { t } = (await getT());
   const from = r.anonymous ? t('ev.anonymous') : r.display_name;
   const rows: [Key, string][] = [
     ['rc.no', r.receipt_no],

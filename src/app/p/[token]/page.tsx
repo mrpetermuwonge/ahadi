@@ -20,12 +20,13 @@ export const metadata = { title: 'My pledge', robots: { index: false } };
  * The pledger's personal page (link sent on WhatsApp). The link alone is not enough: the details show only
  * after a fresh one-time code to the pledge's own number. Leaving the portal ends that verification.
  */
-export default async function PledgePage({ params }: { params: { token: string } }) {
+export default async function PledgePage(__ctx: { params: Promise<{ token: string }> }) {
+  const params = await __ctx.params;
   const db = await getDb();
   const v = await getPledgeView(db, params.token);
   if (!v) notFound();
   const p = v.pledge;
-  const verified = await canViewPledge(db, cookies().get(DEVICE_COOKIE)?.value, params.token);
+  const verified = await canViewPledge(db, (await cookies()).get(DEVICE_COOKIE)?.value, params.token);
   const header = (
     <header className="mx-auto max-w-md flex items-center justify-between px-4 py-3"><Logo /><div className="flex items-center gap-2"><ContactNav topic="pledge" /><LangSwitcher /></div></header>
   );
@@ -47,7 +48,7 @@ export default async function PledgePage({ params }: { params: { token: string }
       {header}
       <nav className="mx-auto max-w-md px-4 flex items-center justify-between gap-3">
         <BackLink fallback={`/e/${p.slug}`} />
-        <PledgerBadge name={p.pledger_name} phone={p.phone} label={getT().t('mine.title')} tag={getT().t('badge.pledger')} />
+        <PledgerBadge name={p.pledger_name} phone={p.phone} label={(await getT()).t('mine.title')} tag={(await getT()).t('badge.pledger')} />
       </nav>
       <main className="mx-auto max-w-md px-4 pb-10">
         <MyPledge

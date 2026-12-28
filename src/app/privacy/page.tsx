@@ -9,8 +9,8 @@ export const metadata = { title: 'Privacy policy' };
  * Plain-language privacy policy draft aligned with Uganda's Data Protection and Privacy Act, 2019.
  * Legal text is in English for now; have it reviewed by a lawyer and translated before launch.
  */
-export default function Privacy() {
-  const { t } = getT();
+export default async function Privacy() {
+  const { t } = (await getT());
   return (
     <div className="mx-auto max-w-2xl px-4 py-6">
       <Logo />

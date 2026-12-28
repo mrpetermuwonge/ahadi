@@ -7,7 +7,8 @@ import { ContactNav } from '@/components/ContactNav';
 
 export const metadata = { title: 'Log in' };
 
-export default function LoginPage({ searchParams }: { searchParams: { next?: string; error?: string } }) {
+export default async function LoginPage({ searchParams: __sp }: { searchParams: Promise<{ next?: string; error?: string }> }) {
+  const searchParams = await __sp;
   // A specific destination (e.g. 'Start an event') means organizer sign-in; otherwise the number decides the portal.
   const explicit = searchParams.next && searchParams.next.startsWith('/') && !searchParams.next.startsWith('//') ? searchParams.next : null;
   const error = searchParams.error && /^[a-z_]{3,40}$/.test(searchParams.error) ? searchParams.error : null;

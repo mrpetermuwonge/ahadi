@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   const user = await currentUser();
   if (!user) return NextResponse.redirect(`${APP_URL()}/login`, 303);
   if (!user.phone) return NextResponse.redirect(`${APP_URL()}/my`, 303); // email-only account: verify a number there
-  const token = await openPledgerSession(await getDb(), user.phone, cookies().get(DEVICE_COOKIE)?.value);
+  const token = await openPledgerSession(await getDb(), user.phone, (await cookies()).get(DEVICE_COOKIE)?.value);
   const res = NextResponse.redirect(`${APP_URL()}/my`, 303);
   res.cookies.set(DEVICE_COOKIE, token, {
     httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: VERIFY_MINUTES * 60,

@@ -11,7 +11,7 @@ import { ContactNav } from '@/components/ContactNav';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser('/app');
-  const { t } = getT();
+  const { t } = (await getT());
   // Badge tag: "Organizer" if this account runs at least one event, else "Committee" (treasurer/helper); admins see "Admin".
   const [{ owns }] = await (await getDb()).query<{ owns: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM event_members WHERE user_id=$1 AND role='owner') AS owns`, [user.id]);

@@ -22,12 +22,13 @@ import { ContactNav } from '@/components/ContactNav';
  * Link previews (WhatsApp, Facebook, SMS apps): the event's picture, name and a short line. Events without a
  * cover get a branded picture with their name. Previews need the real public address in APP_URL.
  */
-export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
+export async function generateMetadata(__ctx: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const params = await __ctx.params;
   const data = await publicEvent(await getDb(), params.slug);
   if (!data) return {};
   const e = data.event;
   const base = APP_URL();
-  const { t } = getT();
+  const { t } = (await getT());
   const sombre = isSombre(e.type as EventType);
   const line = (e.story || '').replace(/\s+/g, ' ').trim().slice(0, 150) || t(sombre ? 'og.sombre' : 'og.invite');
   const image = e.cover_file_id
@@ -41,13 +42,14 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   };
 }
 
-export default async function EventPage({ params }: { params: { slug: string } }) {
+export default async function EventPage(__ctx: { params: Promise<{ slug: string }> }) {
+  const params = await __ctx.params;
   const db = await getDb();
   const data = await publicEvent(db, params.slug);
   if (!data) notFound();
   const { event: e, totals, messages, supporters } = data;
   const updates = await listUpdates(db, e.id);
-  const { t } = getT();
+  const { t } = (await getT());
   const tpl = EVENT_TYPES[e.type as EventType];
   const settings = await getSettings(db);
   const open = e.status === 'active' && !e.frozen;

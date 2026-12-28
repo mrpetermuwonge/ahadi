@@ -15,7 +15,7 @@ import { SESSION_COOKIE, sameOrigin } from '@/lib/web';
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   const db = await getDb();
-  const phone = await devicePhone(db, cookies().get(DEVICE_COOKIE)?.value);
+  const phone = await devicePhone(db, (await cookies()).get(DEVICE_COOKIE)?.value);
   if (!phone) return NextResponse.redirect(`${APP_URL()}/login`, 303);
   const roles = await rolesForPhone(db, phone);
   if (!roles.runsEvents && !roles.isAdmin) return NextResponse.redirect(`${APP_URL()}/my`, 303);

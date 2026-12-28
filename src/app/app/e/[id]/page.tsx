@@ -14,11 +14,12 @@ import { listUpdates, owingSummary } from '@/lib/services/engagement';
 import { adminCan } from '@/lib/adminPermissions';
 import type { Key } from '@/i18n';
 
-export default async function EventDashboard({ params }: { params: { id: string } }) {
+export default async function EventDashboard(__ctx: { params: Promise<{ id: string }> }) {
+  const params = await __ctx.params;
   const user = await requireUser();
   const db = await getDb();
   const { event: e, role, perms } = await pageAccess(db, params.id, user, 'event.view');
-  const { t } = getT();
+  const { t } = (await getT());
   const totals = await eventTotals(db, e.id);
   const rows = await pledgeRows(db, e.id);
   const activity = await dailyActivity(db, e.id);

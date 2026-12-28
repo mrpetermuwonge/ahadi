@@ -6,10 +6,11 @@ import { formatMoney } from '@/lib/money';
 import { formatDate } from '@/lib/time';
 import type { Key } from '@/i18n';
 
-export async function GET(_req: Request, { params }: { params: { no: string } }) {
+export async function GET(_req: Request, __ctx: { params: Promise<{ no: string }> }) {
+  const params = await __ctx.params;
   const r = await receiptData(params.no);
   if (!r) return NextResponse.json({ error: 'not_found' }, { status: 404 });
-  const { t } = getT();
+  const { t } = (await getT());
   const amount = formatMoney(Number(r.pledge_credit), r.currency);
   const lines: [string, string][] = [
     [t('rc.no'), r.receipt_no],

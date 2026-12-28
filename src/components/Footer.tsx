@@ -2,8 +2,8 @@ import Link from 'next/link';
 import { getT } from '@/i18n/server';
 import { CONTACT } from '@/lib/contact';
 
-export function Footer() {
-  const { t } = getT();
+export async function Footer() {
+  const { t } = (await getT());
   return (
     <footer className="border-t border-line/60 py-6 text-sm text-muted">
       <div className="mx-auto max-w-5xl px-4 flex flex-wrap gap-4 justify-between">

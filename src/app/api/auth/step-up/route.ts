@@ -17,6 +17,6 @@ export const POST = api(async (req) => {
     const r = await sendStepUpCode(db, user, b.locale);
     return NextResponse.json({ to: user.phone ? maskPhone(user.phone) : user.email, channel: r.channel, devCode: r.devCode });
   }
-  await verifyStepUp(db, user, cookies().get(SESSION_COOKIE)?.value ?? '', b.code);
+  await verifyStepUp(db, user, (await cookies()).get(SESSION_COOKIE)?.value ?? '', b.code);
   return NextResponse.json({ ok: true });
 });

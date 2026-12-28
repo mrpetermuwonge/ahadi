@@ -18,7 +18,7 @@ import { formatDate } from '@/lib/time';
 import { ContactNav } from '@/components/ContactNav';
 
 export default async function Landing() {
-  const { t } = getT();
+  const { t } = (await getT());
   const user = await currentUser();
   // Events whose owners chose to be shown here (and Ahadi approved). Hidden entirely when there are none.
   const db = await getDb();

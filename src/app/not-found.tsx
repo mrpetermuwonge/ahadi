@@ -3,8 +3,8 @@ import { BackLink } from '@/components/BackLink';
 import { getT } from '@/i18n/server';
 import { Logo } from '@/components/Brand';
 
-export default function NotFound() {
-  const { t } = getT();
+export default async function NotFound() {
+  const { t } = (await getT());
   return (
     <div className="mx-auto max-w-md px-4 py-10 text-center">
       <Logo />

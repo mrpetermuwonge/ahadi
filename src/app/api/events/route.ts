@@ -11,7 +11,7 @@ const Body = z.object({
   targetAmount: z.number().int().positive().max(1e13).nullable(),
   story: z.string().max(4000),
   coverFileId: z.string().max(40).nullable(),
-  details: z.record(z.string().max(200)),
+  details: z.record(z.string(), z.string().max(200)),
   urgent: z.boolean(),
   organizerKind: z.enum(['individual', 'group', 'faith', 'nonprofit', 'company', 'school']).optional(),
   showOnHome: z.boolean().optional(),

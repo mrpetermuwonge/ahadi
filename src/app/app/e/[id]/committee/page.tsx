@@ -7,11 +7,12 @@ import { ActionButton } from '../ActionButton';
 import { AddMember } from './AddMember';
 import type { Key } from '@/i18n';
 
-export default async function CommitteePage({ params }: { params: { id: string } }) {
+export default async function CommitteePage(__ctx: { params: Promise<{ id: string }> }) {
+  const params = await __ctx.params;
   const user = await requireUser();
   const db = await getDb();
   const { event: e, perms } = await pageAccess(db, params.id, user, 'committee.view');
-  const { t } = getT();
+  const { t } = (await getT());
   const members = await db.query(
     `SELECT m.user_id, m.role, u.phone, u.email, u.name FROM event_members m JOIN users u ON u.id=m.user_id WHERE m.event_id=$1
       ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'treasurer' THEN 1 ELSE 2 END`,

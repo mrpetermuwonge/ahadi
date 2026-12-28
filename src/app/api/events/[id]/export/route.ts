@@ -7,13 +7,14 @@ import { api, apiUser } from '@/lib/web';
 import { audit } from '@/lib/audit';
 
 /** Ledger exports. Same numbers as the dashboard because both read the ledger through the same functions. */
-export const GET = api(async (req, { params }: { params: { id: string } }) => {
+export const GET = api(async (req, __ctx: { params: Promise<{ id: string }> }) => {
+  const params = await __ctx.params;
   const user = await apiUser();
   const db = await getDb();
   // Exports contain full phone numbers and every payment: owner and treasurer only.
   const { event } = await eventAccess(db, params.id, user, 'ledger.export');
   const format = new URL(req.url).searchParams.get('format') ?? 'csv';
-  const { t } = getT();
+  const { t } = (await getT());
   const data = await loadExport(db, params.id);
   await audit(db, { actor: user.id, action: 'ledger.exported', entityType: 'event', entityId: event.id, eventId: event.id, details: { format } });
   const base = event.slug;

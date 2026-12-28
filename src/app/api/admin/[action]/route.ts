@@ -53,7 +53,8 @@ const NEEDS: Record<string, AdminPermission> = {
 };
 const STEP_UP = new Set(['payout-review', 'settings', 'setting-decide', 'team-set', 'reassign-owner', 'refund', 'erase-pledger', 'account-suspend', 'account-reactivate', 'account-signout']);
 
-export const POST = api(async (req, { params }: { params: { action: string } }) => {
+export const POST = api(async (req, __ctx: { params: Promise<{ action: string }> }) => {
+  const params = await __ctx.params;
   const perm = NEEDS[params.action];
   if (!perm) return jsonError('not_found', 404);
   const user = await apiAdmin(perm);
@@ -114,7 +115,7 @@ export const POST = api(async (req, { params }: { params: { action: string } }) 
       break;
     }
     case 'settings': {
-      const b = z.object({ values: z.record(z.unknown()) }).parse(body);
+      const b = z.object({ values: z.record(z.string(), z.unknown()) }).parse(body);
       return NextResponse.json(await changeSettings(db, user.id, b.values));
     }
     case 'setting-decide': {

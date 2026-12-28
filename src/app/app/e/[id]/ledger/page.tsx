@@ -8,11 +8,12 @@ import { ReverseButton } from './ReverseButton';
 import type { Key } from '@/i18n';
 
 /** Treasurer ledger: every journal affecting pledges, newest first, plus manual entry and reversals. */
-export default async function LedgerPage({ params }: { params: { id: string } }) {
+export default async function LedgerPage(__ctx: { params: Promise<{ id: string }> }) {
+  const params = await __ctx.params;
   const user = await requireUser();
   const db = await getDb();
   const { event: e, perms } = await pageAccess(db, params.id, user, 'ledger.view');
-  const { t } = getT();
+  const { t } = (await getT());
   const journals = await db.query(
     `SELECT j.id, j.kind, j.memo, j.receipt_no, j.created_at, j.reverses_id, COALESCE(u.phone, u.email) AS by_phone,
             (SELECT p.display_name FROM ledger_entries le JOIN pledges p ON p.id=le.pledge_id WHERE le.journal_id=j.id AND le.pledge_id IS NOT NULL LIMIT 1) AS pledger,

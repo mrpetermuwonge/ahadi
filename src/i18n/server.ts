@@ -1,12 +1,12 @@
 import { cookies } from 'next/headers';
 import { isLocale, makeT, type Locale } from './index';
 
-export function getLocale(): Locale {
-  const l = cookies().get('lang')?.value;
+export async function getLocale(): Promise<Locale> {
+  const l = (await cookies()).get('lang')?.value;
   return isLocale(l) ? l : 'en';
 }
 
-export function getT() {
-  const locale = getLocale();
+export async function getT() {
+  const locale = await getLocale();
   return { t: makeT(locale), locale };
 }

@@ -9,9 +9,10 @@ import { Alert } from '@/components/Ui';
 import { Tabs } from './Tabs';
 import type { Key } from '@/i18n';
 
-export default async function EventLayout({ children, params }: { children: React.ReactNode; params: { id: string } }) {
+export default async function EventLayout({ children, params: paramsPromise }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
+  const params = await paramsPromise;
   const user = await requireUser(`/app/e/${params.id}`);
-  const { t } = getT();
+  const { t } = (await getT());
   const ctx = await eventAccess(await getDb(), params.id, user, 'event.view').catch(() => null);
   if (!ctx) notFound();
   const { event: e, role, perms } = ctx;

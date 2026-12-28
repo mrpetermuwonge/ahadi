@@ -43,7 +43,8 @@ const NEEDS: Record<string, Permission> = {
 /** Actions that move money or change who controls the event: a fresh one-time code is required first. */
 const STEP_UP = new Set(['request-payout', 'second-approve', 'add-member', 'remove-member', 'transfer-owner']);
 
-export const POST = api(async (req, { params }: { params: { id: string; action: string } }) => {
+export const POST = api(async (req, __ctx: { params: Promise<{ id: string; action: string }> }) => {
+  const params = await __ctx.params;
   const needed = NEEDS[params.action];
   if (!needed) return jsonError('not_found', 404);
   const user = await apiUser();
@@ -106,7 +107,7 @@ export const POST = api(async (req, { params }: { params: { id: string; action: 
         targetAmount: z.number().int().positive().max(1e13).nullable(),
         story: z.string().max(4000),
         coverFileId: z.string().max(40).nullable(),
-        details: z.record(z.string().max(200)),
+        details: z.record(z.string(), z.string().max(200)),
       }).parse(body);
       await updateEventDetails(db, event.id, user.id, b);
       break;

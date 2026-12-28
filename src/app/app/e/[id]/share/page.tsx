@@ -10,10 +10,12 @@ import { EVENT_TYPES, isSombre, type EventType } from '@/lib/eventTypes';
 import { formatDate } from '@/lib/time';
 import { PledgeCard } from './PledgeCard';
 
-export default async function SharePage({ params, searchParams }: { params: { id: string }; searchParams: { new?: string } }) {
+export default async function SharePage({ params: __p, searchParams: __sp }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
+  const params = await __p;
+  const searchParams = await __sp;
   const user = await requireUser();
   const { event: e } = await pageAccess(await getDb(), params.id, user, 'event.share');
-  const { t } = getT();
+  const { t } = (await getT());
   const link = `${APP_URL()}/e/${e.slug}`;
   const wa = `https://wa.me/?text=${encodeURIComponent(t('share.waText', { title: e.title, link }))}`;
   const isNew = searchParams.new === '1';
