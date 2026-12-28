@@ -23,5 +23,10 @@
     "PAYMENT_PROVIDERS": "mock"
   },
   // Database: the Hyperdrive connection "ahadi-db" to Neon (query caching off).
-  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "d1eb04b1ab7c4413b32300e77d6ada08" }]
+  // localConnectionString is a placeholder the deploy tool insists on; the live site never uses it.
+  "hyperdrive": [{
+    "binding": "HYPERDRIVE",
+    "id": "d1eb04b1ab7c4413b32300e77d6ada08",
+    "localConnectionString": "postgres://local:local@127.0.0.1:5432/ahadi"
+  }]
 }
