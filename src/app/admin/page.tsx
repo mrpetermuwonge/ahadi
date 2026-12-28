@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { BackLink } from '@/components/BackLink';
-import { getDb } from '@/lib/db';
+import { getDb, onWorkers } from '@/lib/db';
 import { requireAdmin } from '@/lib/web';
 import { getT } from '@/i18n/server';
 import { eventTotals } from '@/lib/ledger';
@@ -795,7 +795,7 @@ async function SystemTab({ perms, failed, fullPhones }: { perms: Perms; failed: 
   const h = await health(db);
   const msgs = await recentMessages(db, failed, fullPhones);
   const runs = await opsRuns(db, 20);
-  const usingEmbedded = !process.env.DATABASE_URL;
+  const usingEmbedded = !process.env.DATABASE_URL && !onWorkers();
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

@@ -1,3 +1,5 @@
+// Set on Cloudflare's build servers.
+const forWorkers = process.env.WORKERS_CI === '1';
 const isProd = process.env.NODE_ENV === 'production';
 
 /**
@@ -28,12 +30,10 @@ const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   reactStrictMode: true,
   poweredByHeader: false,
-  experimental: {
-    // Runs src/instrumentation.ts at server start (built-in job scheduler, see INTERNAL_CRON).
-    instrumentationHook: true,
-    // These run only on the server and must not be bundled.
-    serverComponentsExternalPackages: ['@electric-sql/pglite', 'pg', 'exceljs', 'pdf-lib', 'qrcode'],
-  },
+  // These run only on the server and must not be bundled.
+  serverExternalPackages: [...(forWorkers ? [] : ['@electric-sql/pglite']), 'pg', 'exceljs', 'pdf-lib', 'qrcode'],
+  // The embedded database is never used on Cloudflare; leaving it out keeps the Worker under the size limit.
+  turbopack: forWorkers ? { resolveAlias: { '@electric-sql/pglite': './cloudflare/no-pglite.ts' } } : {},
   async headers() {
     return [
       {

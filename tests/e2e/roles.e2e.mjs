@@ -157,6 +157,7 @@ export async function runRoleTests(BASE) {
     await stepUp(page);
     expect((await post(page, '/api/admin/team-set', { phone: SUPPORT, role: 'support' })) === 200, 'team-set failed');
     await page.goto('/admin?tab=events');
+    await page.getByRole('button', { name: 'Freeze' }).first().waitFor({ timeout: 10_000 }).catch(() => {});
     expect(await page.getByRole('button', { name: 'Freeze' }).count() > 0, 'no freeze buttons');
   });
 

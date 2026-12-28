@@ -20,19 +20,74 @@ export interface Db {
 type Engine = { db: Db; ready: Promise<void> };
 const g = globalThis as unknown as { __ahadiDb?: Engine };
 
-async function makePg(url: string): Promise<Db> {
+/** True when the app runs on Cloudflare Workers instead of a normal server. */
+export const onWorkers = () => typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers';
+
+async function loadPg() {
   const pg = await import('pg');
   // BIGINT and NUMERIC come back as strings by default; amounts are safe as JS numbers here (< 2^53).
   pg.default.types.setTypeParser(20, (v: string) => Number(v));
   pg.default.types.setTypeParser(1700, (v: string) => Number(v));
   pg.default.types.setTypeParser(1082, (v: string) => v); // DATE stays 'YYYY-MM-DD'
-  const pool = new pg.default.Pool({ connectionString: url, max: 10 });
-  const wrap = (client: { query: (s: string, p?: unknown[]) => Promise<{ rows: any[] }> }): Db => ({
-    query: async (sql, params = []) => (await client.query(sql, params)).rows,
-    tx: async () => {
-      throw new Error('nested transactions are not supported');
-    },
-  });
+  return pg.default;
+}
+
+const wrap = (client: { query: (s: string, p?: unknown[]) => Promise<{ rows: any[] }> }): Db => ({
+  query: async (sql, params = []) => (await client.query(sql, params)).rows,
+  tx: async () => {
+    throw new Error('nested transactions are not supported');
+  },
+});
+
+/**
+ * PostgreSQL from a Cloudflare Worker, through Hyperdrive (which keeps the real database connections open).
+ * A Worker may not share a connection between requests, so each request gets one of its own. Everything in that
+ * request runs one after the other, so a query can never slip into another query's transaction; as with the
+ * embedded database, use the `q` passed to tx() inside a transaction, never the outer db.
+ * Migrations are not run here (a Worker has no migration files): run `npm run db:migrate` before deploying.
+ */
+async function makeWorkersPg(): Promise<Db> {
+  const pg = await loadPg();
+  const { getCloudflareContext } = await import('@opennextjs/cloudflare');
+  type Conn = { client: Promise<InstanceType<typeof pg.Client>>; chain: Promise<unknown> };
+  const perRequest = new WeakMap<object, Conn>();
+
+  const run = async <T>(fn: (c: InstanceType<typeof pg.Client>) => Promise<T>): Promise<T> => {
+    const { env, ctx } = await getCloudflareContext({ async: true });
+    let conn = perRequest.get(ctx);
+    if (!conn) {
+      const connectionString = (env as Record<string, any>).HYPERDRIVE?.connectionString;
+      if (!connectionString) throw new Error('Database not connected: add the HYPERDRIVE binding (see docs/cloudflare.md)');
+      const client = new pg.Client({ connectionString });
+      client.on('error', () => perRequest.delete(ctx)); // connection lost: the next query opens a new one
+      conn = { client: client.connect().then(() => client), chain: Promise.resolve() };
+      perRequest.set(ctx, conn);
+    }
+    const { client } = conn;
+    const result = conn.chain.catch(() => undefined).then(async () => fn(await client));
+    conn.chain = result;
+    return result;
+  };
+  return {
+    query: (sql, params = []) => run(async (c) => (await c.query(sql, params)).rows),
+    tx: (fn) =>
+      run(async (c) => {
+        await c.query('BEGIN');
+        try {
+          const out = await fn(wrap(c));
+          await c.query('COMMIT');
+          return out;
+        } catch (e) {
+          await c.query('ROLLBACK').catch(() => undefined);
+          throw e;
+        }
+      }),
+  };
+}
+
+async function makePg(url: string): Promise<Db> {
+  const pg = await loadPg();
+  const pool = new pg.Pool({ connectionString: url, max: 10 });
   return {
     query: async (sql, params = []) => (await pool.query(sql, params)).rows,
     tx: async (fn) => {
@@ -125,6 +180,7 @@ async function execMulti(q: Db, sql: string) {
 }
 
 async function init(): Promise<Engine> {
+  if (onWorkers()) return { db: await makeWorkersPg(), ready: Promise.resolve() };
   const url = process.env.DATABASE_URL;
   // PGLITE_DIR lets a second copy (e.g. the browser tests) use its own embedded database folder.
   const dir = process.env.PGLITE_DIR ? path.resolve(process.env.PGLITE_DIR) : path.join(process.cwd(), '.data', 'pglite');

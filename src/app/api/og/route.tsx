@@ -4,7 +4,7 @@ import { ImageResponse } from 'next/og';
  * Branded link-preview picture (1200x630) for WhatsApp, Facebook and SMS apps, used when an event has no cover
  * photo and for the homepage. ?t=<event title>&k=<kicker>. Text only, no personal data.
  */
-export const runtime = 'edge';
+export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   const url = new URL(req.url);

@@ -5,7 +5,7 @@
   "description": "Ahadi - collect, track and fulfil pledges for community events (Phase 1)",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/build.mjs",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -14,7 +14,9 @@
     "db:reset": "tsx scripts/reset.ts",
     "wa:templates": "tsx scripts/wa-templates.ts",
     "test:e2e": "node scripts/e2e.mjs",
-    "db:restore": "tsx scripts/restore-backup.ts"
+    "db:restore": "tsx scripts/restore-backup.ts",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.2.17",
@@ -28,6 +30,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "^1.21.2",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.11.10",
     "@types/qrcode": "^1.5.5",
@@ -41,6 +44,7 @@
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vite": "^7.0.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   }
 }

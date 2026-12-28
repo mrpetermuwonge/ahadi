@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ahadi",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "ahadi" }],
+  // Not public until you choose: no workers.dev address, no preview links, no domain yet.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // Background jobs (UTC). Every 30 minutes so the free Neon database can sleep in between; 23:00 UTC = 02:00 Kampala.
+  "triggers": { "crons": ["*/30 * * * *", "0 23 * * *"] },
+  // Settings that are not secret. APP_SECRET and CRON_SECRET are secrets: add them in the Cloudflare dashboard.
+  "vars": {
+    "APP_URL": "https://ahadipledges.com",
+    "INTERNAL_CRON": "false",
+    "OTP_SHOW_ON_SCREEN": "false",
+    "WHATSAPP_PROVIDER": "console",
+    "EMAIL_PROVIDER": "console",
+    "SMS_PROVIDER": "console",
+    "PAYMENT_PROVIDERS": "mock"
+  }
+  // Database: once the Hyperdrive connection to Neon exists, add:
+  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<hyperdrive id>" }]
+}
