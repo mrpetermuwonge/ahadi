@@ -5,6 +5,7 @@ import { newId, randomId } from '../ids';
 import { notify } from '../notify';
 import { normalizePhone } from '../phone';
 import { sendEmail } from '../channels';
+import { adminAlert } from './adminAlerts';
 import { EventError } from './events';
 
 /**
@@ -46,6 +47,7 @@ export async function createRequest(db: Db, input: { name: string; contact: stri
     await q.query(`INSERT INTO support_messages(id, request_id, from_staff, body) VALUES ($1,$2,false,$3)`, [newId('sm'), id, message]);
     await audit(q, { actor: input.userId ?? null, action: 'support.created', entityType: 'support_request', entityId: id, details: { topic: input.topic } });
   });
+  await adminAlert(db, { kind: 'support', key: `support:${id}`, line: `New support request ${r} (${input.topic})`, path: `/admin?tab=support&req=${id}` });
   return { ref: r, token };
 }
 

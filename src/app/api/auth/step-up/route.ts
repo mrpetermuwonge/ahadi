@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { getDb } from '@/lib/db';
-import { sendStepUpCode, verifyStepUp } from '@/lib/services/stepUp';
+import { identifierOf, sendStepUpCode, verifyStepUp } from '@/lib/services/stepUp';
+import { clientIp } from '@/lib/rateLimit';
 import { maskPhone } from '@/lib/phone';
 import { api, apiUser, SESSION_COOKIE } from '@/lib/web';
 
@@ -14,8 +15,9 @@ export const POST = api(async (req) => {
   const db = await getDb();
   const b = Body.parse(await req.json().catch(() => ({})));
   if (!b.code) {
-    const r = await sendStepUpCode(db, user, b.locale);
-    return NextResponse.json({ to: user.phone ? maskPhone(user.phone) : user.email, channel: r.channel, devCode: r.devCode });
+    const r = await sendStepUpCode(db, user, b.locale, clientIp(req));
+    const id = identifierOf(user);
+    return NextResponse.json({ to: id.kind === 'phone' ? maskPhone(id.value) : id.value, channel: r.channel, devCode: r.devCode });
   }
   await verifyStepUp(db, user, (await cookies()).get(SESSION_COOKIE)?.value ?? '', b.code);
   return NextResponse.json({ ok: true });

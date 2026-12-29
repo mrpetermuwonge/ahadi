@@ -1,6 +1,7 @@
 import type { Db } from '../db';
 import { sha256 } from '../ids';
 import { audit } from '../audit';
+import { manualMode } from '../mode';
 import { AuthError, consumeCode, requestCode } from './auth';
 
 /**
@@ -12,8 +13,9 @@ export const STEP_UP_MINUTES = 10;
 
 type U = { id: string; phone: string | null; email: string | null };
 
-function identifierOf(user: U): { kind: 'phone' | 'email'; value: string } {
-  if (user.phone) return { kind: 'phone', value: user.phone };
+export function identifierOf(user: U): { kind: 'phone' | 'email'; value: string } {
+  // Without a WhatsApp or SMS service the code always goes by email.
+  if (user.phone && !manualMode()) return { kind: 'phone', value: user.phone };
   if (user.email) return { kind: 'email', value: user.email };
   throw new AuthError('step_up_unavailable');
 }
@@ -27,9 +29,9 @@ export async function hasFreshStepUp(db: Db, token: string | undefined | null): 
   return !!s;
 }
 
-export async function sendStepUpCode(db: Db, user: U, locale = 'en') {
+export async function sendStepUpCode(db: Db, user: U, locale = 'en', ip?: string) {
   const id = identifierOf(user);
-  return requestCode(db, { kind: id.kind, value: id.value, locale, purpose: 'step_up' });
+  return requestCode(db, { kind: id.kind, value: id.value, locale, purpose: 'step_up', ip });
 }
 
 export async function verifyStepUp(db: Db, user: U, token: string, code: string) {

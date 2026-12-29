@@ -1,5 +1,5 @@
 import type { Db } from '../db';
-import { consumeCode, isAdminIdentity, parseIdentifier, signInUser, type IdKind } from './auth';
+import { consumeCode, parseIdentifier, signInUser, type IdKind } from './auth';
 import { openPledgerSession } from './pledgerAccess';
 
 /**
@@ -24,7 +24,7 @@ export async function rolesForPhone(db: Db, phone: string): Promise<NumberRoles>
   return {
     runsEvents: Number(u?.events ?? 0) > 0,
     isPledger: !!p,
-    isAdmin: !!u?.is_admin || isAdminIdentity(phone, null),
+    isAdmin: !!u?.is_admin,
   };
 }
 
@@ -34,7 +34,7 @@ export type LoginResult =
 
 export async function smartLogin(
   db: Db,
-  a: { kind: IdKind; value: string; code: string; intent: 'auto' | 'organizer'; next?: string | null },
+  a: { kind: IdKind; value: string; code: string; intent: 'auto' | 'organizer'; next?: string | null; shared?: boolean },
 ): Promise<LoginResult> {
   const identifier = parseIdentifier(a.kind, a.value);
   await consumeCode(db, identifier, a.code, 'login');
@@ -44,6 +44,6 @@ export async function smartLogin(
       return { portal: 'pledger', pledgerToken: await openPledgerSession(db, identifier), redirect: '/my' };
     }
   }
-  const { token } = await signInUser(db, a.kind, identifier);
+  const { token } = await signInUser(db, a.kind, identifier, { shared: a.shared });
   return { portal: 'organizer', sessionToken: token, redirect: a.next ?? '/app' };
 }

@@ -3,6 +3,8 @@ import { getDb } from '@/lib/db';
 import { safeEqual } from '@/lib/ids';
 import { runPendingPayments, runReconciliation, runReminders } from '@/lib/services/jobs';
 import { runBackup, runRetention } from '@/lib/services/ops';
+import { sendAdminAlerts } from '@/lib/services/adminAlerts';
+import { sendMorningSummaries } from '@/lib/services/morningSummary';
 import { reportError } from '@/lib/monitor';
 
 /**
@@ -19,7 +21,7 @@ export async function POST(req: Request, __ctx: { params: Promise<{ job: string 
   if (!secret || !safeEqual(req.headers.get('x-cron-secret') ?? '', secret)) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   const db = await getDb();
   const jobs: Record<string, () => Promise<unknown>> = {
-    reminders: () => runReminders(db),
+    reminders: async () => ({ ...(await runReminders(db)), alerts: (await sendAdminAlerts(db)).sent, summaries: await sendMorningSummaries(db) }),
     pending: () => runPendingPayments(db),
     reconcile: () => runReconciliation(db),
     retention: () => runRetention(db),

@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { NextResponse } from 'next/server';
 import { getDb } from './db';
-import { userFromToken, AuthError } from './services/auth';
+import { userFromToken, AuthError, SESSION_DAYS } from './services/auth';
 import { PledgeError } from './services/pledges';
 import { PaymentError } from './services/payments';
 import { EventError } from './services/events';
@@ -14,6 +14,13 @@ import { checkRate, clientIp } from './rateLimit';
 import { reportError } from './monitor';
 
 export const SESSION_COOKIE = 'ahadi_session';
+
+/** The login cookie. On a shared phone it has no lifetime, so it ends when the browser closes. */
+export function setSessionCookie(res: NextResponse, token: string, shared = false) {
+  res.cookies.set(SESSION_COOKIE, token, {
+    httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', ...(shared ? {} : { maxAge: SESSION_DAYS * 86400 }),
+  });
+}
 
 export async function currentUser() {
   const db = await getDb();

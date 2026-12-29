@@ -11,6 +11,9 @@ import { normalizePhone } from '../phone';
 import { getSettings } from '../settings';
 import { addDays, localDate, zonedTime } from '../time';
 import { checkMilestones } from './milestones';
+import { manualMode } from '../mode';
+import { addTask } from './messageTasks';
+import { flagUnconfirmedFlood } from './pledgeSafety';
 
 export class PledgeError extends Error {
   constructor(public code: string, public extra?: Record<string, unknown>) {
@@ -29,10 +32,19 @@ export interface PledgeInput {
   dueDate?: string | null;
   consent: boolean;
   locale?: string; // language of the pledge page; receipts and reminders use it
+  /** One key per filled-in form: sending the same form again returns the same pledge. */
+  requestKey?: string | null;
 }
 
 export async function hasEventPass(db: Db, eventId: string) {
   return (await db.query('SELECT 1 FROM event_passes WHERE event_id=$1', [eventId])).length > 0;
+}
+
+/** The pledge this exact form already made (a double tap, or a resend after the connection dropped). */
+async function pledgeForKey(db: Db, key: string | null | undefined, phone: string) {
+  if (!key) return null;
+  const [p] = await db.query(`SELECT p.* FROM pledges p JOIN pledgers pl ON pl.id=p.pledger_id WHERE p.request_key=$1 AND pl.phone=$2`, [key, phone]);
+  return p ?? null;
 }
 
 /**
@@ -46,6 +58,10 @@ export async function createPledge(db: Db, input: PledgeInput) {
   if (name.length < 2 || name.length > 80) throw new PledgeError('invalid_name');
   if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new PledgeError('invalid_amount');
   if (!input.consent) throw new PledgeError('consent_required');
+  const sameForm = await pledgeForKey(db, input.requestKey, phone);
+  if (sameForm) return { duplicate: false as const, created: false, pledge: sameForm };
+  // The number was only typed, not proven: the pledge waits until its owner confirms it (see pledgeConfirm.ts).
+  const waiting = manualMode();
   const message = input.message?.trim().slice(0, 280) || null;
   const locale = ['en', 'lg', 'sw'].includes(input.locale ?? '') ? input.locale! : 'en';
   const today = localDate();
@@ -71,13 +87,16 @@ export async function createPledge(db: Db, input: PledgeInput) {
     let pledgerId: string;
     if (existingPledger) {
       pledgerId = existingPledger.id;
-      await q.query('UPDATE pledgers SET name=$2, locale=$3, deleted_at=NULL, consent_at=now(), consent_version=$4 WHERE id=$1', [pledgerId, name, locale, PRIVACY_VERSION]);
+      // An unproven number must not rename the real person behind it.
+      if (!waiting) await q.query('UPDATE pledgers SET name=$2, locale=$3, deleted_at=NULL, consent_at=now(), consent_version=$4 WHERE id=$1', [pledgerId, name, locale, PRIVACY_VERSION]);
     } else {
       pledgerId = newId('plr');
       await q.query('INSERT INTO pledgers(id, phone, name, locale, consent_at, consent_version) VALUES ($1,$2,$3,$4, now(), $5)', [pledgerId, phone, name, locale, PRIVACY_VERSION]);
     }
 
     const [dup] = await q.query('SELECT * FROM pledges WHERE event_id=$1 AND pledger_id=$2', [input.eventId, pledgerId]);
+    // The other half of a double tap got here first: same form, same pledge.
+    if (dup && !dup.disputed_at && input.requestKey && dup.request_key === input.requestKey) return { duplicate: false as const, created: false, pledge: dup };
     if (dup && !dup.disputed_at) return { duplicate: true as const, pledge: dup };
 
     if (!(await hasEventPass(q, input.eventId))) {
@@ -89,9 +108,10 @@ export async function createPledge(db: Db, input: PledgeInput) {
       // This person once said "This is not my pledge" (it was undone). Now they pledge themselves: the same record
       // is reopened as their own pledge and the new amount is booked again (one pledge per phone per event).
       const [pledge] = await q.query(
-        `UPDATE pledges SET disputed_at=NULL, confirmed_at=NULL, source='self', recorded_by=NULL, amount=$2, display_name=$3, anonymous=$4,
+        `UPDATE pledges SET disputed_at=NULL, confirmed_at=NULL, confirmed_via=NULL, confirmed_by=NULL, needs_confirm=$8, request_key=$9, access_token=$10, reminders_stopped_at=NULL,
+                source='self', recorded_by=NULL, amount=$2, display_name=$3, anonymous=$4,
                 message=$5, message_status='pending', pay_plan=$6, due_date=$7 WHERE id=$1 RETURNING *`,
-        [dup.id, input.amount, name, input.anonymous, message, input.payPlan, dueDate],
+        [dup.id, input.amount, name, input.anonymous, message, input.payPlan, dueDate, waiting, input.requestKey ?? null, randomId(24)],
       );
       await post(q, { eventId: input.eventId, kind: 'pledge_change', sourceType: 'change', sourceId: newId('chg'), currency: event.currency,
         memo: 'Pledged again after "This is not my pledge"', lines: pledgeLines(dup.id, input.amount) });
@@ -101,14 +121,21 @@ export async function createPledge(db: Db, input: PledgeInput) {
 
     const id = newId('plg');
     const [pledge] = await q.query(
-      `INSERT INTO pledges(id, event_id, pledger_id, access_token, amount, currency, display_name, anonymous, message, pay_plan, due_date)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
-      [id, input.eventId, pledgerId, randomId(24), input.amount, event.currency, name, input.anonymous, message, input.payPlan, dueDate],
+      `INSERT INTO pledges(id, event_id, pledger_id, access_token, amount, currency, display_name, anonymous, message, pay_plan, due_date, needs_confirm, request_key)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+      [id, input.eventId, pledgerId, randomId(24), input.amount, event.currency, name, input.anonymous, message, input.payPlan, dueDate, waiting, input.requestKey ?? null],
     );
     await post(q, { eventId: input.eventId, kind: 'pledge', sourceType: 'pledge', sourceId: id, currency: event.currency, lines: pledgeLines(id, input.amount) });
     return { duplicate: false as const, created: true, pledge };
+  }).catch(async (e) => {
+    // Two sends of the same form at the same moment: the database lets one through, the other gets that pledge.
+    if ((e as { code?: string }).code !== '23505') throw e;
+    const p = await pledgeForKey(db, input.requestKey, phone);
+    if (!p) throw new PledgeError('duplicate');
+    return { duplicate: false as const, created: false, pledge: p };
   });
 
+  if (!result.duplicate && !result.created) return result;
   if (result.duplicate) {
     // Never reveal the existing pledge to whoever typed this number: send its personal link to the phone itself.
     // The owner of the number can then pay or update the amount from that link.
@@ -119,6 +146,11 @@ export async function createPledge(db: Db, input: PledgeInput) {
     throw new PledgeError('duplicate');
   }
   await scheduleReminders(db, result.pledge.id);
+  if (waiting) {
+    await addTask(db, { eventId: event.id, pledgeId: result.pledge.id, kind: 'welcome', key: `welcome:${result.pledge.id}:${input.requestKey ?? newId('w')}` });
+    await flagUnconfirmedFlood(db, event.id);
+    return result;
+  }
   await notify(db, {
     to: phone, stage: 'pledged', eventType: event.type as EventType, locale, purpose: 'pledged', eventId: event.id,
     vars: { name: name.split(' ')[0], event: event.title, amount: formatMoney(input.amount, event.currency), link: `${APP_URL()}/p/${result.pledge.access_token}` },
@@ -195,7 +227,7 @@ export async function recordManualPayment(
 ) {
   if (!Number.isSafeInteger(a.amount) || a.amount <= 0) throw new PledgeError('invalid_amount');
   if (a.reason.trim().length < 3) throw new PledgeError('reason_required');
-  const eventId = await db.tx(async (q) => {
+  const { eventId, journalId } = await db.tx(async (q) => {
     const [p] = await q.query('SELECT * FROM pledges WHERE id=$1', [a.pledgeId]);
     if (!p) throw new PledgeError('not_found');
     if (p.disputed_at) throw new PledgeError('pledge_disputed');
@@ -212,8 +244,9 @@ export async function recordManualPayment(
       lines: manualPaymentLines(p.id, a.amount),
     });
     await audit(q, { actor: a.actor, action: 'ledger.manual_payment', entityType: 'journal', entityId: journalId, eventId: p.event_id, details: { pledgeId: p.id, amount: a.amount, reason: a.reason, receipt: a.receiptRef } });
-    return p.event_id as string;
+    return { eventId: p.event_id as string, journalId };
   });
+  if (manualMode()) await addTask(db, { eventId, pledgeId: a.pledgeId, kind: 'thanks', key: `thanks:${journalId}`, vars: { amount: a.amount } });
   await checkMilestones(db, eventId);
 }
 
@@ -234,7 +267,7 @@ export async function scheduleReminders(db: Db, pledgeId: string) {
     `SELECT p.*, e.reminder_offsets FROM pledges p JOIN events e ON e.id=p.event_id WHERE p.id=$1`,
     [pledgeId],
   );
-  if (!p?.due_date) return;
+  if (!p?.due_date || p.reminders_stopped_at) return;
   await db.query(`DELETE FROM reminders WHERE pledge_id=$1 AND status='scheduled'`, [pledgeId]);
   const now = new Date();
   for (const offset of p.reminder_offsets as number[]) {
@@ -283,7 +316,11 @@ async function erasePledger(db: Db, pledgerId: string, actor: string | null, via
     await q.query(`UPDATE pledgers SET name='Deleted', phone=$2, opted_out=true, deleted_at=now() WHERE id=$1`, [pledgerId, anonPhone]);
     await q.query(`UPDATE pledges SET display_name='Deleted', message=NULL, anonymous=true WHERE pledger_id=$1`, [pledgerId]);
     await q.query(`UPDATE payments SET payer_phone=NULL WHERE pledge_id IN (SELECT id FROM pledges WHERE pledger_id=$1)`, [pledgerId]);
-    await q.query(`UPDATE reminders SET status='skipped', skip_reason='deleted' WHERE status='scheduled' AND pledge_id IN (SELECT id FROM pledges WHERE pledger_id=$1)`, [pledgerId]);
+    await q.query(`UPDATE reminders SET status='skipped', skip_reason='deleted' WHERE status IN ('scheduled','queued') AND pledge_id IN (SELECT id FROM pledges WHERE pledger_id=$1)`, [pledgerId]);
+    const theirs = `pledge_id IN (SELECT id FROM pledges WHERE pledger_id=$1)`;
+    await q.query(`UPDATE message_tasks SET status='cancelled', close_reason='deleted', done_at=now() WHERE status='open' AND ${theirs}`, [pledgerId]);
+    await q.query(`DELETE FROM pledger_saved WHERE ${theirs}`, [pledgerId]);
+    await q.query(`DELETE FROM pledge_confirm_links WHERE ${theirs}`, [pledgerId]);
     if (phone && phone.startsWith('+')) {
       await q.query(`UPDATE messages_log SET recipient=$2, body='[deleted on request]' WHERE recipient=$1`, [phone, anonPhone]);
       await q.query(`DELETE FROM otp_codes WHERE identifier=$1`, [phone]);

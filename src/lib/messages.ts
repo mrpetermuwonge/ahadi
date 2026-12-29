@@ -8,11 +8,13 @@ import { fillTemplate } from './sms';
  * Variables: {name} {event} {amount} {balance} {date} {link} {percent} {paid}
  * Luganda and Swahili drafts should be reviewed by a native speaker before launch.
  */
-export type Stage = 'before' | 'due' | 'after' | 'thanks' | 'milestone' | 'invite' | 'otp' | 'pledged' | 'payout_requested' | 'role_changed' | 'owner_changed' | 'recorded' | 'recorded_paid' | 'nudge' | 'update' | 'support_reply';
+export type Stage = 'welcome' | 'link' | 'before' | 'due' | 'after' | 'thanks' | 'milestone' | 'invite' | 'otp' | 'pledged' | 'payout_requested' | 'role_changed' | 'owner_changed' | 'recorded' | 'recorded_paid' | 'nudge' | 'update' | 'support_reply';
 type Variant = 'warm' | 'calm';
 const T: Record<string, Record<Variant, Partial<Record<Stage, string>>>> = {
   en: {
     warm: {
+      welcome: 'Hello {name}, thank you for your pledge of {amount} to {event} on Ahadi. Please open this link and confirm that it is yours: {link}',
+      link: 'Hello {name}, this is your private link for your pledge to {event}: {link} You can see it, pay, or change it there. Please do not share it.',
       pledged: 'Thank you {name}! Your pledge of {amount} to {event} is recorded. Pay or view it here: {link}',
       before: 'Hello {name}, a friendly reminder: your pledge of {balance} to {event} is due on {date}. Pay here: {link}.',
       due: 'Hello {name}, today is the day for your pledge of {balance} to {event}. Thank you for your support! {link}.',
@@ -30,6 +32,8 @@ const T: Record<string, Record<Variant, Partial<Record<Stage, string>>>> = {
       owner_changed: 'You are now the organizer of {event} on Ahadi. Open your dashboard: {link} Thank you.',
     },
     calm: {
+      welcome: 'Hello {name}. Thank you for your support of {amount} for {event}. Please open this link and confirm that it is yours: {link}',
+      link: 'Hello {name}. This is your private link for your support of {event}: {link} Please do not share it.',
       pledged: 'Thank you {name}. Your support of {amount} for {event} is recorded. View or pay here: {link}',
       before: 'Dear {name}, a gentle reminder of your support of {balance} for {event}, due {date}. {link}.',
       due: 'Dear {name}, your support of {balance} for {event} is due today. With gratitude. {link}.',
@@ -49,6 +53,8 @@ const T: Record<string, Record<Variant, Partial<Record<Stage, string>>>> = {
   },
   lg: {
     warm: {
+      welcome: 'Gyebale {name}, webale okweyama {amount} ku {event} ku Ahadi. Ggulawo link eno okakase nti obweyamo bubwo: {link}',
+      link: 'Gyebale {name}, eno ye link yo ey\'ekyama ey\'obweyamo bwo ku {event}: {link} Togigabana na muntu mulala.',
       pledged: 'Webale nnyo {name}! Obweyamo bwo bwa {amount} eri {event} buwandiikiddwa. Laba wano: {link}',
       before: 'Gyebale {name}, tukujjukiza obweyamo bwo bwa {balance} eri {event} nga {date}. Sasula wano: {link}.',
       due: 'Gyebale {name}, leero lwe lunaku lw\'obweyamo bwo bwa {balance} eri {event}. Webale! {link}',
@@ -66,6 +72,8 @@ const T: Record<string, Record<Variant, Partial<Record<Stage, string>>>> = {
       owner_changed: 'Kati ggwe mutegesi wa {event} ku Ahadi. Ggulawo dashibodi yo: {link}',
     },
     calm: {
+      welcome: 'Gyebale {name}. Webale obuyambi bwo bwa {amount} ku {event}. Ggulawo link eno okakase nti bubwo: {link}',
+      link: 'Gyebale {name}. Eno ye link yo ey\'ekyama ey\'obuyambi bwo ku {event}: {link} Togigabana na muntu mulala.',
       pledged: 'Webale {name}. Obuyambi bwo bwa {amount} eri {event} buwandiikiddwa. {link}',
       before: 'Ssebo/Nnyabo {name}, tukujjukiza mpola obuyambi bwo bwa {balance} eri {event} nga {date}. {link}',
       due: 'Ssebo/Nnyabo {name}, obuyambi bwo bwa {balance} eri {event} butuuse leero. Webale. {link}',
@@ -85,6 +93,8 @@ const T: Record<string, Record<Variant, Partial<Record<Stage, string>>>> = {
   },
   sw: {
     warm: {
+      welcome: 'Habari {name}, asante kwa ahadi yako ya {amount} kwa {event} kwenye Ahadi. Tafadhali fungua kiungo hiki uthibitishe kuwa ni yako: {link}',
+      link: 'Habari {name}, hiki ni kiungo chako binafsi cha ahadi yako kwa {event}: {link} Tafadhali usimpe mtu mwingine.',
       pledged: 'Asante {name}! Ahadi yako ya {amount} kwa {event} imerekodiwa. Tazama hapa: {link}',
       before: 'Habari {name}, ukumbusho: ahadi yako ya {balance} kwa {event} inatakiwa {date}. Lipa hapa: {link}.',
       due: 'Habari {name}, leo ndiyo siku ya ahadi yako ya {balance} kwa {event}. Asante! {link}',
@@ -102,6 +112,8 @@ const T: Record<string, Record<Variant, Partial<Record<Stage, string>>>> = {
       owner_changed: 'Sasa wewe ndiye mwandaaji wa {event} kwenye Ahadi. Fungua dashibodi yako: {link} Asante.',
     },
     calm: {
+      welcome: 'Habari {name}. Asante kwa msaada wako wa {amount} kwa {event}. Tafadhali fungua kiungo hiki uthibitishe kuwa ni wako: {link}',
+      link: 'Habari {name}. Hiki ni kiungo chako binafsi cha msaada wako kwa {event}: {link} Tafadhali usimpe mtu mwingine.',
       pledged: 'Asante {name}. Mchango wako wa {amount} kwa {event} umerekodiwa. {link}',
       before: 'Mpendwa {name}, ukumbusho wa upole wa mchango wako wa {balance} kwa {event}, tarehe {date}. {link}',
       due: 'Mpendwa {name}, mchango wako wa {balance} kwa {event} unatakiwa leo. Shukrani. {link}',
@@ -121,10 +133,17 @@ const T: Record<string, Record<Variant, Partial<Record<Stage, string>>>> = {
   },
 };
 
+/** Ends every reminder a person sends by hand. */
+export const STOP_LINE: Record<string, string> = {
+  en: 'Reply STOP and we will not remind you again.',
+  lg: 'Ddamu nti STOP tetujja kuddamu kukujjukiza.',
+  sw: 'Jibu STOP na hatutakukumbusha tena.',
+};
+
 export const OTP_TEMPLATE: Record<string, string> = {
-  en: 'Your Ahadi code is {code}. It expires in 5 minutes. Do not share it.',
-  lg: 'Koodi yo eya Ahadi ye {code}. Eggwaako mu ddakiika 5. Togiwa muntu.',
-  sw: 'Nambari yako ya Ahadi ni {code}. Inaisha baada ya dakika 5. Usiishiriki.',
+  en: 'Your Ahadi code is {code}. It expires in 10 minutes. Do not share it.',
+  lg: 'Koodi yo eya Ahadi ye {code}. Eggwaako mu ddakiika 10. Togiwa muntu.',
+  sw: 'Nambari yako ya Ahadi ni {code}. Inaisha baada ya dakika 10. Usiishiriki.',
 };
 
 export async function renderMessage(
@@ -146,7 +165,7 @@ export async function renderMessage(
 }
 
 /** Stages whose SMS wording staff may change in Admin → Settings (the one-time code text is fixed). */
-export const EDITABLE_STAGES: Stage[] = ['pledged', 'recorded', 'recorded_paid', 'before', 'due', 'after', 'nudge', 'thanks', 'milestone', 'update', 'invite', 'payout_requested', 'role_changed', 'owner_changed', 'support_reply'];
+export const EDITABLE_STAGES: Stage[] = ['welcome', 'link', 'pledged', 'recorded', 'recorded_paid', 'before', 'due', 'after', 'nudge', 'thanks', 'milestone', 'update', 'invite', 'payout_requested', 'role_changed', 'owner_changed', 'support_reply'];
 /** Placeholders a message may use. */
 export const PLACEHOLDERS = ['name', 'event', 'amount', 'balance', 'date', 'link', 'percent', 'role', 'ref', 'paid'];
 

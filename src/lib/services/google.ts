@@ -14,12 +14,12 @@ const redirectUri = () => `${APP_URL()}/api/auth/google/callback`;
 const safeNext = (n: string | null | undefined) => (n && n.startsWith('/') && !n.startsWith('//') ? n.slice(0, 200) : '/app');
 
 /** Start: remember a one-time state (CSRF) and nonce (replay) on the server, then send the browser to Google. */
-export async function googleAuthUrl(db: Db, next: string | null): Promise<string> {
+export async function googleAuthUrl(db: Db, next: string | null, shared = false): Promise<string> {
   if (!googleEnabled()) throw new AuthError('google_disabled');
   const state = randomId(32);
   const nonce = randomId(32);
   await db.query(`DELETE FROM oauth_states WHERE expires_at < now()`);
-  await db.query(`INSERT INTO oauth_states(state, nonce, next_path, expires_at) VALUES ($1,$2,$3, now() + interval '10 minutes')`, [state, nonce, safeNext(next)]);
+  await db.query(`INSERT INTO oauth_states(state, nonce, next_path, expires_at, shared) VALUES ($1,$2,$3, now() + interval '10 minutes', $4)`, [state, nonce, safeNext(next), shared]);
   const p = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID!,
     redirect_uri: redirectUri(),
@@ -70,6 +70,7 @@ export async function googleCallback(db: Db, state: string | null, code: string 
   if (claims.nonce !== saved.nonce) throw new AuthError('google_failed');
   return {
     next: saved.next_path as string,
+    shared: !!saved.shared,
     profile: {
       sub: String(claims.sub),
       email: claims.email ?? null,

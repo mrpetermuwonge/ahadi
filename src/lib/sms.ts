@@ -11,7 +11,8 @@ export interface SMSProvider {
 const consoleProvider: SMSProvider = {
   name: 'console',
   async send(to, body) {
-    console.log(`[sms] to ${to}: ${body}`);
+    // On a live site the text (codes, private links) stays out of the server log.
+    if (process.env.NODE_ENV !== 'production') console.log(`[sms] to ${to}: ${body}`);
     return { ok: true, ref: 'console' };
   },
 };

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getDb } from '@/lib/db';
 import { APP_URL } from '@/lib/config';
+import { manualMode } from '@/lib/mode';
 import { currentUser, sameOrigin } from '@/lib/web';
 import { DEVICE_COOKIE, VERIFY_MINUTES, openPledgerSession } from '@/lib/services/pledgerAccess';
 
@@ -14,7 +15,7 @@ export async function POST(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   const user = await currentUser();
   if (!user) return NextResponse.redirect(`${APP_URL()}/login`, 303);
-  if (!user.phone) return NextResponse.redirect(`${APP_URL()}/my`, 303); // email-only account: verify a number there
+  if (manualMode() || !user.phone) return NextResponse.redirect(`${APP_URL()}/my`, 303); // email-only account: verify a number there
   const token = await openPledgerSession(await getDb(), user.phone, (await cookies()).get(DEVICE_COOKIE)?.value);
   const res = NextResponse.redirect(`${APP_URL()}/my`, 303);
   res.cookies.set(DEVICE_COOKIE, token, {

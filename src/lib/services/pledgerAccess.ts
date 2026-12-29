@@ -3,6 +3,7 @@ import { randomId, sha256 } from '../ids';
 import { pledgeBalance, pledgeState, type PledgeState } from '../ledger';
 import { localDate } from '../time';
 import { normalizePhone } from '../phone';
+import { manualMode } from '../mode';
 import { AuthError, consumeCode, requestCode } from './auth';
 
 /**
@@ -27,7 +28,8 @@ function phoneOrThrow(raw: string): string {
 
 /** Phone verified on this browser in the last 15 minutes, or null. */
 export async function devicePhone(db: Db, token: string | undefined | null): Promise<string | null> {
-  if (!token) return null;
+  // Without phone codes no number is ever proven, so no visit may count as one.
+  if (!token || manualMode()) return null;
   const [r] = await db.query(
     `SELECT phone FROM pledger_devices WHERE token_hash=$1 AND expires_at > now() AND verified_at IS NOT NULL`,
     [sha256(token)],
@@ -92,8 +94,12 @@ export async function pledgePhone(db: Db, pledgeToken: string): Promise<string |
   return r?.phone ?? null;
 }
 
-/** May this browser open this personal pledge page? Only with a live verification for the pledge's own number. */
+/**
+ * May this browser open this personal pledge page? In manual mode the long private link is the key (it shows one
+ * pledge, a masked number, and can not export or delete data). In automatic mode a phone code is needed as well.
+ */
 export async function canViewPledge(db: Db, deviceToken: string | undefined | null, pledgeToken: string): Promise<boolean> {
+  if (manualMode()) return !!(await pledgePhone(db, pledgeToken));
   const [owner, verified] = await Promise.all([pledgePhone(db, pledgeToken), devicePhone(db, deviceToken)]);
   return !!owner && owner === verified;
 }
@@ -128,14 +134,21 @@ export interface PledgeSummaryItem {
   lastPaidAt: string | null;   // date of the most recent successful payment
 }
 
+/** The pledges saved on this phone (manual mode), same shape as below. */
+export const savedSummary = (db: Db, pledgeIds: string[]) => summarise(db, null, `pg.id = ANY($1::text[])`, pledgeIds);
+
 /** Everything a verified pledger has promised, with live paid / still-to-pay figures from the ledger. */
 export async function pledgerSummary(db: Db, phone: string) {
   const [p] = await db.query('SELECT id, name FROM pledgers WHERE phone=$1 AND deleted_at IS NULL', [phone]);
   if (!p) return { name: null as string | null, items: [] as PledgeSummaryItem[], totals: [] as { currency: string; pledged: number; paid: number; balance: number }[], next: null as PledgeSummaryItem | null };
+  return summarise(db, p.name as string, `pg.pledger_id=$1`, p.id);
+}
+
+async function summarise(db: Db, name: string | null, where: string, param: unknown) {
   const rows = await db.query(
     `SELECT pg.id, pg.access_token, pg.currency, pg.due_date, pg.created_at, e.title, e.slug, e.type, e.status, e.frozen, e.cover_file_id
-       FROM pledges pg JOIN events e ON e.id=pg.event_id WHERE pg.pledger_id=$1 AND pg.disputed_at IS NULL ORDER BY pg.created_at DESC LIMIT 50`,
-    [p.id],
+       FROM pledges pg JOIN events e ON e.id=pg.event_id WHERE ${where} AND pg.disputed_at IS NULL ORDER BY pg.created_at DESC LIMIT 50`,
+    [param],
   );
   const items: PledgeSummaryItem[] = [];
   const today = localDate();
@@ -161,5 +174,5 @@ export async function pledgerSummary(db: Db, phone: string) {
   }
   // The soonest unpaid due date, so the pledger knows what to pay next.
   const next = items.filter((i) => i.balance > 0 && i.dueDate).sort((x, y) => (x.dueDate! < y.dueDate! ? -1 : 1))[0] ?? null;
-  return { name: p.name as string, items, totals: [...byCur.values()], next };
+  return { name, items, totals: [...byCur.values()], next };
 }

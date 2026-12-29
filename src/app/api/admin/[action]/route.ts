@@ -9,7 +9,8 @@ import { changeSettings, decideProposal, setAdminRole } from '@/lib/services/adm
 import { refundPayment } from '@/lib/services/payments';
 import { erasePledgerByPhone } from '@/lib/services/pledges';
 import { runBackup, runRetention } from '@/lib/services/ops';
-import { reactivateAccount, renameAccount, signOutEverywhere, suspendAccount } from '@/lib/services/accounts';
+import { changeAccountEmail, reactivateAccount, renameAccount, signOutEverywhere, suspendAccount } from '@/lib/services/accounts';
+import { decidePayoutNumber } from '@/lib/services/payoutNumbers';
 import { addPartner, deletePartner, updatePartner } from '@/lib/services/partners';
 import { setTemplate } from '@/lib/services/templates';
 import { hideUpdate } from '@/lib/services/engagement';
@@ -42,6 +43,8 @@ const NEEDS: Record<string, AdminPermission> = {
   'account-reactivate': 'accounts.manage',
   'account-signout': 'accounts.manage',
   'account-rename': 'accounts.manage',
+  'account-email': 'accounts.manage',
+  'payout-number': 'payouts.review',
   'partner-add': 'partners.manage',
   'partner-update': 'partners.manage',
   'partner-delete': 'partners.manage',
@@ -51,7 +54,7 @@ const NEEDS: Record<string, AdminPermission> = {
   'support-reply': 'support.reply',
   'support-status': 'support.reply',
 };
-const STEP_UP = new Set(['payout-review', 'settings', 'setting-decide', 'team-set', 'reassign-owner', 'refund', 'erase-pledger', 'account-suspend', 'account-reactivate', 'account-signout']);
+const STEP_UP = new Set(['payout-review', 'settings', 'setting-decide', 'team-set', 'reassign-owner', 'refund', 'erase-pledger', 'account-suspend', 'account-reactivate', 'account-signout', 'account-email', 'payout-number']);
 
 export const POST = api(async (req, __ctx: { params: Promise<{ action: string }> }) => {
   const params = await __ctx.params;
@@ -131,12 +134,12 @@ export const POST = api(async (req, __ctx: { params: Promise<{ action: string }>
       return NextResponse.json({ reminders, pending, recon });
     }
     case 'team-set': {
-      const b = z.object({ phone: z.string().max(30), role: z.enum(['super', 'finance', 'trust', 'support']).nullable() }).parse(body);
+      const b = z.object({ phone: z.string().max(254), role: z.enum(['super', 'finance', 'trust', 'support']).nullable() }).parse(body);
       await setAdminRole(db, user.id, b.phone, b.role as AdminRole | null);
       break;
     }
     case 'reassign-owner': {
-      const b = z.object({ eventId: z.string(), phone: z.string().max(30), reason: z.string().max(500) }).parse(body);
+      const b = z.object({ eventId: z.string(), phone: z.string().max(254), reason: z.string().max(500) }).parse(body);
       await adminReassignOwner(db, b.eventId, user.id, b.phone, b.reason);
       break;
     }
@@ -173,6 +176,15 @@ export const POST = api(async (req, __ctx: { params: Promise<{ action: string }>
     case 'account-signout': {
       const b = z.object({ userId: z.string().max(40) }).parse(body);
       return NextResponse.json({ sessions: await signOutEverywhere(db, user.id, b.userId) });
+    }
+    case 'account-email': {
+      const b = z.object({ userId: z.string().max(40), email: z.string().max(254), reason: z.string().max(500) }).parse(body);
+      return NextResponse.json(await changeAccountEmail(db, user.id, b.userId, b.email, b.reason));
+    }
+    case 'payout-number': {
+      const b = z.object({ accountId: z.string().max(40), ok: z.boolean(), note: z.string().max(300) }).parse(body);
+      await decidePayoutNumber(db, user.id, b.accountId, b.ok, b.note);
+      break;
     }
     case 'account-rename': {
       const b = z.object({ userId: z.string().max(40), name: z.string().max(60) }).parse(body);

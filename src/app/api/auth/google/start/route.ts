@@ -5,8 +5,8 @@ import { APP_URL } from '@/lib/config';
 
 export async function GET(req: Request) {
   try {
-    const next = new URL(req.url).searchParams.get('next');
-    return NextResponse.redirect(await googleAuthUrl(await getDb(), next));
+    const q = new URL(req.url).searchParams;
+    return NextResponse.redirect(await googleAuthUrl(await getDb(), q.get('next'), q.get('shared') === '1'));
   } catch {
     return NextResponse.redirect(`${APP_URL()}/login?error=google_disabled`);
   }

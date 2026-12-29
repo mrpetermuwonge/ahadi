@@ -7,6 +7,8 @@ import { newId, randomId } from '../ids';
 import { manualPaymentLines, post, pledgeLines, reverse } from '../ledger';
 import { formatMoney, parseAmount } from '../money';
 import { notify } from '../notify';
+import { manualMode } from '../mode';
+import { addTask } from './messageTasks';
 import { normalizePhone } from '../phone';
 import { getSettings } from '../settings';
 import { addDays, localDate } from '../time';
@@ -113,6 +115,10 @@ export async function recordPledges(
   await audit(db, { actor, action: 'pledges.recorded', entityType: 'event', entityId: eventId, eventId, details: { source, added: result.added, duplicates: result.duplicates.length, errors: result.errors.length } });
   for (const n of toNotify) {
     if (n.paid < n.amount) await scheduleReminders(db, n.pledgeId); // nothing to remind about when it is fully paid
+    if (manualMode()) {
+      await addTask(db, { eventId, pledgeId: n.pledgeId, kind: 'recorded', key: `recorded:${n.pledgeId}`, vars: { paid: n.paid } });
+      continue;
+    }
     const stage = n.paid > 0 ? 'recorded_paid' : 'recorded';
     await notify(db, {
       to: n.phone, stage, eventType: event.type as EventType, locale: 'en', purpose: stage, eventId,
@@ -182,14 +188,27 @@ function splitCsvLine(line: string): string[] {
   return out;
 }
 
-/** The pledger confirms a pledge the committee recorded for them. */
-export async function confirmRecordedPledge(db: Db, token: string) {
-  const rows = await db.query(`UPDATE pledges SET confirmed_at=now() WHERE access_token=$1 AND source<>'self' AND confirmed_at IS NULL AND disputed_at IS NULL RETURNING id, event_id`, [token]);
+/** How we know a pledge is real: the confirm link, someone on the committee, a real payment, or a phone code. */
+export type ConfirmVia = 'link' | 'committee' | 'payment' | 'code';
+
+export async function confirmPledge(db: Db, pledgeId: string, a: { via: ConfirmVia; actor: string | null }) {
+  const rows = await db.query(
+    `UPDATE pledges SET confirmed_at=now(), confirmed_via=$2, confirmed_by=$3 WHERE id=$1 AND confirmed_at IS NULL AND disputed_at IS NULL RETURNING id, event_id, source`,
+    [pledgeId, a.via, a.actor]);
   if (rows[0]) {
     // The committee typed their details; by confirming, the person now gives their own consent (current notice).
-    await db.query(`UPDATE pledgers SET consent_at=now(), consent_version=$2 WHERE id=(SELECT pledger_id FROM pledges WHERE id=$1)`, [rows[0].id, PRIVACY_VERSION]);
-    await audit(db, { actor: null, action: 'pledge.confirmed', entityType: 'pledge', entityId: rows[0].id, eventId: rows[0].event_id });
+    if (rows[0].source !== 'self' && a.via !== 'committee') {
+      await db.query(`UPDATE pledgers SET consent_at=now(), consent_version=$2 WHERE id=(SELECT pledger_id FROM pledges WHERE id=$1)`, [pledgeId, PRIVACY_VERSION]);
+    }
+    await audit(db, { actor: a.actor, action: 'pledge.confirmed', entityType: 'pledge', entityId: pledgeId, eventId: rows[0].event_id, details: { via: a.via } });
   }
+  return { ok: true };
+}
+
+/** The pledger confirms a pledge the committee recorded for them, after a phone code (automatic mode). */
+export async function confirmRecordedPledge(db: Db, token: string) {
+  const [p] = await db.query(`SELECT id FROM pledges WHERE access_token=$1 AND source<>'self'`, [token]);
+  if (p) await confirmPledge(db, p.id, { via: 'code', actor: null });
   return { ok: true };
 }
 
@@ -201,8 +220,15 @@ export async function confirmRecordedPledge(db: Db, token: string) {
  */
 export async function disputeRecordedPledge(db: Db, token: string) {
   const [p] = await db.query(`SELECT * FROM pledges WHERE access_token=$1`, [token]);
-  if (!p || p.source === 'self' || p.disputed_at) throw new PledgeError('not_found');
-  await db.tx(async (q) => {
+  if (!p || p.source === 'self') throw new PledgeError('not_found');
+  return disputePledge(db, p.id, 'code');
+}
+
+/** Undo a pledge whose owner said it is not theirs, whoever typed it. */
+export async function disputePledge(db: Db, pledgeId: string, via: 'code' | 'link') {
+  const p = await db.tx(async (q) => {
+    const [p] = await q.query(`SELECT * FROM pledges WHERE id=$1 FOR UPDATE`, [pledgeId]);
+    if (!p || p.disputed_at) throw new PledgeError('not_found');
     const online = await q.query(`SELECT 1 FROM payments WHERE pledge_id=$1 AND status IN ('created','pending','succeeded','refunding') LIMIT 1`, [p.id]);
     if (online.length) throw new PledgeError('already_paid');
     const journals = await q.query(
@@ -219,14 +245,17 @@ export async function disputeRecordedPledge(db: Db, token: string) {
     }
     await q.query(`UPDATE pledges SET disputed_at=now() WHERE id=$1`, [p.id]);
     await q.query(`UPDATE pledge_change_requests SET status='rejected', decided_at=now() WHERE pledge_id=$1 AND status='pending'`, [p.id]);
-    await q.query(`UPDATE reminders SET status='skipped', skip_reason='disputed' WHERE pledge_id=$1 AND status='scheduled'`, [p.id]);
-    await audit(q, { actor: null, action: 'pledge.disputed', entityType: 'pledge', entityId: p.id, eventId: p.event_id, details: { cashUndone: cash } });
+    await q.query(`UPDATE reminders SET status='skipped', skip_reason='disputed' WHERE pledge_id=$1 AND status IN ('scheduled','queued')`, [p.id]);
+    await audit(q, { actor: null, action: 'pledge.disputed', entityType: 'pledge', entityId: p.id, eventId: p.event_id, details: { cashUndone: cash, via } });
     if (cash > 0) {
       await q.query(`INSERT INTO reports(id, event_id, source, reason) VALUES ($1,$2,'system',$3)`, [
         newId('rep'), p.event_id,
         `cash_disputed: ${p.display_name} said "not my pledge" although the committee recorded ${formatMoney(cash, p.currency)} as already paid (pledge ${p.id}). Ask the treasurer where that money is.`,
       ]);
     }
+    return p;
   });
+  // The organizer is told, so they can ask who really promised it.
+  if (manualMode()) await addTask(db, { eventId: p.event_id, pledgeId: p.id, kind: 'disputed', key: `disputed:${p.id}:${newId('d')}` });
   return { ok: true };
 }

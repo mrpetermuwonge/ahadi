@@ -8,7 +8,8 @@ import { notify } from '../notify';
 import { normalizePhone } from '../phone';
 import { getSettings } from '../settings';
 import { localDate } from '../time';
-import { hasRole, roleFor, type Role } from './auth';
+import { hasRole, normalizeEmail, roleFor, type Role } from './auth';
+import { manualMode } from '../mode';
 import { can, permissionsFor, type Permission } from '../permissions';
 import { alertOwnerChanged, alertRoleChanged } from './committeeAlerts';
 
@@ -112,11 +113,32 @@ export interface PledgeRow {
   createdAt: string;
   /** Recorded by the committee: waiting for the pledger, confirmed, or "not my pledge". Null when they pledged themselves. */
   recorded: 'pending' | 'confirmed' | 'disputed' | null;
+  /** The person pledged themselves with a number nobody has confirmed yet: shown apart, not in the public total. */
+  waiting: boolean;
+  remindersStopped: boolean;
+}
+
+const isWaiting = (p: any) => !!p.needs_confirm && !p.confirmed_at && !p.disputed_at;
+const WAITING_SQL = `p.needs_confirm AND p.confirmed_at IS NULL AND p.disputed_at IS NULL`;
+
+/**
+ * Pledges whose number is not confirmed yet. Worked out when a page is shown; the ledger is never changed for it.
+ * `promised` is what is still only a promise: money already received on such a pledge is real and always counts.
+ */
+export async function waitingTotals(db: Db, eventId: string): Promise<{ count: number; pledged: number; promised: number; unpaidCount: number }> {
+  const [r] = await db.query<{ count: number; pledged: number; promised: number; unpaid: number }>(
+    `SELECT COUNT(*)::int AS count, COALESCE(SUM(x.pledged),0)::bigint AS pledged, COALESCE(SUM(GREATEST(x.owed,0)),0)::bigint AS promised,
+            COUNT(*) FILTER (WHERE x.owed >= x.pledged)::int AS unpaid
+       FROM pledges p JOIN (SELECT pledge_id, -COALESCE(SUM(amount) FILTER (WHERE account='pledge_income'),0) AS pledged,
+                                   COALESCE(SUM(amount) FILTER (WHERE account='receivable'),0) AS owed
+                              FROM ledger_entries WHERE event_id=$1 AND pledge_id IS NOT NULL GROUP BY pledge_id) x ON x.pledge_id=p.id
+      WHERE p.event_id=$1 AND ${WAITING_SQL}`, [eventId]);
+  return { count: r.count, pledged: Number(r.pledged), promised: Number(r.promised), unpaidCount: r.unpaid };
 }
 
 export async function pledgeRows(db: Db, eventId: string): Promise<PledgeRow[]> {
   const rows = await db.query(
-    `SELECT p.*, pl.phone, pl.name AS pledger_name FROM pledges p JOIN pledgers pl ON pl.id=p.pledger_id WHERE p.event_id=$1 ORDER BY p.created_at DESC`,
+    `SELECT p.*, pl.phone, pl.name AS pledger_name, pl.opted_out FROM pledges p JOIN pledgers pl ON pl.id=p.pledger_id WHERE p.event_id=$1 ORDER BY p.created_at DESC`,
     [eventId],
   );
   const bals = await pledgeBalances(db, eventId);
@@ -136,7 +158,9 @@ export async function pledgeRows(db: Db, eventId: string): Promise<PledgeRow[]> 
       message: r.message,
       messageStatus: r.message_status,
       createdAt: new Date(r.created_at).toISOString(),
-      recorded: r.source === 'self' ? null : r.disputed_at ? 'disputed' : r.confirmed_at ? 'confirmed' : 'pending',
+      waiting: isWaiting(r),
+      remindersStopped: !!r.reminders_stopped_at || !!r.opted_out,
+      recorded: r.source === 'self' && !r.disputed_at ? null : r.disputed_at ? 'disputed' : r.confirmed_at ? 'confirmed' : 'pending',
     };
   });
 }
@@ -156,21 +180,26 @@ export async function dailyActivity(db: Db, eventId: string, days = 14) {
 export async function publicEvent(db: Db, slug: string) {
   const [e] = await db.query(`SELECT * FROM events WHERE slug=$1`, [slug]);
   if (!e) return null;
-  const totals = await eventTotals(db, e.id);
+  // The public page shows confirmed pledges and money received.
+  const all = await eventTotals(db, e.id);
+  const w = await waitingTotals(db, e.id);
+  const totals = { ...all, pledged: all.pledged - w.promised, outstanding: all.outstanding - w.promised, pledgeCount: all.pledgeCount - w.unpaidCount };
   const messages = await db.query(
-    `SELECT CASE WHEN anonymous THEN NULL ELSE display_name END AS name, message FROM pledges
-      WHERE event_id=$1 AND disputed_at IS NULL AND message IS NOT NULL AND message_status='approved' ORDER BY created_at DESC LIMIT 20`,
+    `SELECT CASE WHEN anonymous THEN NULL ELSE display_name END AS name, message FROM pledges p
+      WHERE event_id=$1 AND disputed_at IS NULL AND NOT (${WAITING_SQL}) AND message IS NOT NULL AND message_status='approved' ORDER BY created_at DESC LIMIT 20`,
     [e.id],
   );
   const supporters =
     e.privacy === 'public_list'
-      ? await db.query(`SELECT CASE WHEN anonymous THEN NULL ELSE display_name END AS name FROM pledges WHERE event_id=$1 AND disputed_at IS NULL ORDER BY created_at DESC LIMIT 50`, [e.id])
+      ? await db.query(`SELECT CASE WHEN anonymous THEN NULL ELSE display_name END AS name FROM pledges p WHERE event_id=$1 AND disputed_at IS NULL AND NOT (${WAITING_SQL}) ORDER BY created_at DESC LIMIT 50`, [e.id])
       : [];
   const [org] = await db.query(`SELECT u.name FROM users u WHERE u.id=$1`, [e.created_by]);
   return { event: e, totals, messages, supporters, organizerName: org?.name ?? null };
 }
 
 export async function addMember(db: Db, eventId: string, actor: string, rawPhone: string, role: Role) {
+  // A typed number proves nobody's identity without phone codes: use an invite link instead (memberInvites.ts).
+  if (manualMode()) throw new EventError('use_invite');
   const phone = normalizePhone(rawPhone);
   if (!phone) throw new EventError('invalid_phone');
   // One organizer (owner) per event; the committee gets treasurers and helpers. This keeps it clear who is
@@ -247,6 +276,8 @@ export async function transferOwnership(db: Db, eventId: string, actor: string, 
   await db.tx(async (q) => {
     const [me] = await q.query(`SELECT role FROM event_members WHERE event_id=$1 AND user_id=$2 FOR UPDATE`, [eventId, actor]);
     if (me?.role !== 'owner') throw new EventError('forbidden');
+    const [paused] = await q.query('SELECT 1 FROM users WHERE id=$1 AND payouts_paused_until > now()', [actor]);
+    if (paused) throw new EventError('payouts_paused');
     const [them] = await q.query(`SELECT role FROM event_members WHERE event_id=$1 AND user_id=$2 FOR UPDATE`, [eventId, newOwnerId]);
     if (!them) throw new EventError('not_a_member');
     await assertNoOpenPayouts(q, eventId);
@@ -264,18 +295,21 @@ export async function transferOwnership(db: Db, eventId: string, actor: string, 
  * organizer after Ahadi has checked their identity outside the app. The old number is removed from the committee.
  * The reason is required and kept in the audit log.
  */
-export async function adminReassignOwner(db: Db, eventId: string, adminId: string, rawPhone: string, reason: string) {
-  const phone = normalizePhone(rawPhone);
-  if (!phone) throw new EventError('invalid_phone');
+export async function adminReassignOwner(db: Db, eventId: string, adminId: string, raw: string, reason: string) {
+  // People log in by email, so in manual mode the new organizer is an email address.
+  const byEmail = manualMode() || raw.includes('@');
+  const id = byEmail ? normalizeEmail(raw) : normalizePhone(raw);
+  const col = byEmail ? 'email' : 'phone';
+  if (!id) throw new EventError(byEmail ? 'invalid_email' : 'invalid_phone');
   if (reason.trim().length < 10) throw new EventError('reason_required');
   const newOwnerId = await db.tx(async (q) => {
     const [e] = await q.query('SELECT * FROM events WHERE id=$1 FOR UPDATE', [eventId]);
     if (!e) throw new EventError('not_found');
-    let [u] = await q.query('SELECT * FROM users WHERE phone=$1', [phone]);
+    let [u] = await q.query(`SELECT * FROM users WHERE ${col}=$1`, [id]);
     // Conflict of interest: staff can't hand an event (and its money) to themselves.
     if (u?.id === adminId) throw new EventError('conflict_of_interest');
     await assertNoOpenPayouts(q, eventId);
-    if (!u) [u] = await q.query(`INSERT INTO users(id, phone) VALUES ($1,$2) RETURNING *`, [newId('usr'), phone]);
+    if (!u) [u] = await q.query(`INSERT INTO users(id, ${col}) VALUES ($1,$2) RETURNING *`, [newId('usr'), id]);
     const old = await q.query(`SELECT user_id FROM event_members WHERE event_id=$1 AND role='owner'`, [eventId]);
     await q.query(`DELETE FROM event_members WHERE event_id=$1 AND role='owner' AND user_id <> $2`, [eventId, u.id]);
     await q.query(
@@ -286,7 +320,7 @@ export async function adminReassignOwner(db: Db, eventId: string, adminId: strin
     await q.query(`UPDATE events SET created_by=$2 WHERE id=$1`, [eventId, u.id]);
     // The new number is proven only when its owner logs in with a code, which also makes it a payout destination.
     await audit(q, { actor: adminId, action: 'admin.owner_reassigned', entityType: 'event', entityId: eventId, eventId,
-      details: { to: u.id, toPhone: phone, removedOwners: old.map((o) => o.user_id), reason: reason.trim() } });
+      details: { to: u.id, toLogin: id, removedOwners: old.map((o) => o.user_id), reason: reason.trim() } });
     return u.id as string;
   });
   await alertOwnerChanged(db, eventId, newOwnerId);
@@ -403,10 +437,11 @@ export async function featuredEvents(db: Db): Promise<FeaturedEvent[]> {
   );
   return Promise.all(rows.map(async (e) => {
     const t = await eventTotals(db, e.id);
+    const w = await waitingTotals(db, e.id);
     return {
       slug: e.slug, title: e.title, type: e.type, organizerKind: e.organizer_kind, coverFileId: e.cover_file_id,
       eventDate: e.event_date ? localDate(new Date(e.event_date)) : null,
-      pledgeCount: t.pledgeCount, verified: e.verified, urgent: e.urgent,
+      pledgeCount: t.pledgeCount - w.unpaidCount, verified: e.verified, urgent: e.urgent,
     };
   }));
 }

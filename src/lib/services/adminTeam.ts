@@ -5,20 +5,25 @@ import { normalizePhone } from '../phone';
 import { getSettings, saveSetting, DEFAULT_SETTINGS, type SettingKey } from '../settings';
 import { ADMIN_ROLES, MONEY_SETTINGS, type AdminRole } from '../adminPermissions';
 import { EventError } from './events';
+import { normalizeEmail } from './auth';
+import { manualMode } from '../mode';
 
 /**
  * Ahadi staff management (super admins only) and the two-person rule for money settings.
  * Rules: nobody changes their own admin role; there is always at least one super admin; every change is audited.
  */
-export async function setAdminRole(db: Db, actor: string, rawPhone: string, role: AdminRole | null) {
-  const phone = normalizePhone(rawPhone);
-  if (!phone) throw new EventError('invalid_phone');
+export async function setAdminRole(db: Db, actor: string, raw: string, role: AdminRole | null) {
+  // Staff are added by email. The role starts working when that person logs in with that address, which proves it.
+  const byEmail = manualMode() || raw.includes('@');
+  const id = byEmail ? normalizeEmail(raw) : normalizePhone(raw);
+  const col = byEmail ? 'email' : 'phone';
+  if (!id) throw new EventError(byEmail ? 'invalid_email' : 'invalid_phone');
   if (role && !ADMIN_ROLES.includes(role)) throw new EventError('invalid_role');
   return db.tx(async (q) => {
-    let [u] = await q.query('SELECT * FROM users WHERE phone=$1', [phone]);
+    let [u] = await q.query(`SELECT * FROM users WHERE ${col}=$1`, [id]);
     if (!u) {
       if (!role) throw new EventError('not_found');
-      [u] = await q.query(`INSERT INTO users(id, phone) VALUES ($1,$2) RETURNING *`, [newId('usr'), phone]);
+      [u] = await q.query(`INSERT INTO users(id, ${col}) VALUES ($1,$2) RETURNING *`, [newId('usr'), id]);
     }
     if (u.id === actor) throw new EventError('cannot_change_self');
     if (u.admin_role === 'super' && role !== 'super') {
@@ -28,7 +33,7 @@ export async function setAdminRole(db: Db, actor: string, rawPhone: string, role
     await q.query(`UPDATE users SET is_admin=$2, admin_role=$3 WHERE id=$1`, [u.id, !!role, role]);
     // A role change takes effect at once: their current sessions end, so they log in again with the new rights.
     await q.query(`DELETE FROM sessions WHERE user_id=$1`, [u.id]);
-    await audit(q, { actor, action: role ? 'admin.role_set' : 'admin.role_removed', entityType: 'user', entityId: u.id, details: { phone, before: u.admin_role ?? null, after: role } });
+    await audit(q, { actor, action: role ? 'admin.role_set' : 'admin.role_removed', entityType: 'user', entityId: u.id, details: { login: id, before: u.admin_role ?? null, after: role } });
     return u.id as string;
   });
 }

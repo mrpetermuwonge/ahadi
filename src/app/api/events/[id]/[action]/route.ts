@@ -8,6 +8,11 @@ import { decideChangeRequest, organizerChangeAmount, recordManualPayment, revers
 import { requestPayout, secondApprove } from '@/lib/services/payouts';
 import { recordPledges } from '@/lib/services/committeePledges';
 import { hideUpdate, postUpdate, remindOwing } from '@/lib/services/engagement';
+import { manualMode } from '@/lib/mode';
+import { dismissCard, finishTask, openTask, stopReminders } from '@/lib/services/messageTasks';
+import { approveInvite, cancelInvite, createInvite, replaceInvite } from '@/lib/services/memberInvites';
+import { addPayoutNumber } from '@/lib/services/payoutNumbers';
+import { confirmByCommittee, replacePledgeLink } from '@/lib/services/pledgeConfirm';
 import { startPurchase } from '@/lib/services/payments';
 import { getSettings } from '@/lib/settings';
 import { normalizePhone } from '@/lib/phone';
@@ -38,10 +43,21 @@ const NEEDS: Record<string, Permission> = {
   'remind-owing': 'pledgers.remind',
   'post-update': 'updates.post',
   'remove-update': 'updates.post',
+  'invite-create': 'committee.manage',
+  'invite-replace': 'committee.manage',
+  'invite-cancel': 'committee.manage',
+  'invite-approve': 'committee.manage',
+  'payout-number': 'payouts.request',
+  'confirm-pledge': 'pledges.record',
+  'replace-link': 'pledges.record',
+  'stop-reminders': 'pledgers.remind',
+  'todo-open': 'pledgers.remind',
+  'todo-finish': 'pledgers.remind',
+  'todo-dismiss': 'pledgers.remind',
 };
 
 /** Actions that move money or change who controls the event: a fresh one-time code is required first. */
-const STEP_UP = new Set(['request-payout', 'second-approve', 'add-member', 'remove-member', 'transfer-owner']);
+const STEP_UP = new Set(['request-payout', 'second-approve', 'add-member', 'remove-member', 'transfer-owner', 'invite-approve', 'payout-number']);
 
 export const POST = api(async (req, __ctx: { params: Promise<{ id: string; action: string }> }) => {
   const params = await __ctx.params;
@@ -93,6 +109,47 @@ export const POST = api(async (req, __ctx: { params: Promise<{ id: string; actio
     case 'add-member': {
       const b = z.object({ phone: z.string().max(30), role: z.enum(['treasurer', 'viewer']) }).parse(body);
       await addMember(db, event.id, user.id, b.phone, b.role);
+      break;
+    }
+    case 'invite-create': {
+      const b = z.object({ name: z.string().max(80), role: z.enum(['treasurer', 'viewer']) }).parse(body);
+      return NextResponse.json(await createInvite(db, event.id, user.id, b.name, b.role));
+    }
+    case 'invite-replace':
+    case 'invite-cancel':
+    case 'invite-approve': {
+      const b = z.object({ inviteId: z.string().max(40) }).parse(body);
+      if (params.action === 'invite-replace') return NextResponse.json(await replaceInvite(db, event.id, user.id, b.inviteId));
+      if (params.action === 'invite-cancel') await cancelInvite(db, event.id, user.id, b.inviteId);
+      else await approveInvite(db, event.id, user.id, b.inviteId);
+      break;
+    }
+    case 'payout-number': {
+      const b = z.object({ phone: z.string().max(30), name: z.string().max(80) }).parse(body);
+      await addPayoutNumber(db, user.id, b.phone, b.name);
+      break;
+    }
+    case 'confirm-pledge':
+    case 'replace-link':
+    case 'stop-reminders': {
+      const b = z.object({ pledgeId: z.string().max(40) }).parse(body);
+      if (params.action === 'confirm-pledge') await confirmByCommittee(db, event.id, b.pledgeId, user.id);
+      else if (params.action === 'replace-link') await replacePledgeLink(db, event.id, b.pledgeId, user.id);
+      else await stopReminders(db, event.id, b.pledgeId, user.id);
+      break;
+    }
+    case 'todo-open': {
+      const b = z.object({ id: z.string().max(40), force: z.boolean().optional() }).parse(body);
+      return NextResponse.json(await openTask(db, event.id, user, b.id, b.force));
+    }
+    case 'todo-finish': {
+      const b = z.object({ taskIds: z.array(z.string().max(40)).min(1).max(20), result: z.enum(['sent', 'later', 'skip']) }).parse(body);
+      await finishTask(db, event.id, user, b.taskIds, b.result);
+      break;
+    }
+    case 'todo-dismiss': {
+      const b = z.object({ id: z.string().max(40) }).parse(body);
+      await dismissCard(db, event.id, user, b.id);
       break;
     }
     case 'remove-member': {
@@ -164,6 +221,7 @@ export const POST = api(async (req, __ctx: { params: Promise<{ id: string; actio
     }
     case 'buy-pass':
     case 'buy-credits': {
+      if (params.action === 'buy-credits' && manualMode()) return jsonError('not_found', 404); // nothing to spend them on
       const b = z.object({ method: z.enum(['mtn', 'airtel', 'card']), phone: z.string().max(30).nullable(), idempotencyKey: z.string().min(16).max(80) }).parse(body);
       const s = await getSettings(db);
       const phone = b.method === 'card' ? null : normalizePhone(b.phone ?? '');

@@ -1,6 +1,9 @@
 import type { Db } from '../db';
 import { audit } from '../audit';
 import { EventError } from './events';
+import { normalizeEmail } from './auth';
+import { emailOne } from './committeeAlerts';
+import { emailWorks } from './emailQuota';
 
 /**
  * Account control for Ahadi staff (Admin → Accounts). Everyone can look (read-only for Support);
@@ -97,6 +100,35 @@ export async function signOutEverywhere(db: Db, actor: string, userId: string) {
   const rows = await db.query(`DELETE FROM sessions WHERE user_id=$1 RETURNING 1`, [userId]);
   await audit(db, { actor, action: 'admin.account_signed_out', entityType: 'user', entityId: userId, details: { sessions: rows.length } });
   return rows.length;
+}
+
+export const EMAIL_CHANGE_PAUSE_HOURS = 72;
+
+/**
+ * Someone lost their email address. A super admin has called them and checked details of their events, and moves the
+ * account to a new address. Everything that could help a thief is closed at the same time: old sessions, unused
+ * codes and the old Google login end, the old address is told, and withdrawals rest for 72 hours.
+ */
+export async function changeAccountEmail(db: Db, actor: string, userId: string, rawEmail: string, reason: string) {
+  const email = normalizeEmail(rawEmail);
+  if (!email) throw new EventError('invalid_email');
+  if (reason.trim().length < 10) throw new EventError('reason_required');
+  const u = await guard(db, actor, userId);
+  if (u.email === email) throw new EventError('same_email');
+  await db.tx(async (q) => {
+    if ((await q.query('SELECT 1 FROM users WHERE email=$1', [email])).length) throw new EventError('email_in_use');
+    await q.query(
+      `UPDATE users SET email=$2, email_verified_at=NULL, google_sub=NULL, payouts_paused_until=now() + interval '${EMAIL_CHANGE_PAUSE_HOURS} hours' WHERE id=$1`, [userId, email]);
+    await q.query('DELETE FROM sessions WHERE user_id=$1', [userId]);
+    if (u.email) await q.query('DELETE FROM otp_codes WHERE identifier=$1', [u.email]);
+    await audit(q, { actor, action: 'admin.account_email_changed', entityType: 'user', entityId: userId, details: { before: u.email ?? null, after: email, reason: reason.trim(), payoutsPausedHours: EMAIL_CHANGE_PAUSE_HOURS } });
+  });
+  let oldTold = false;
+  if (u.email && emailWorks()) {
+    oldTold = (await emailOne(db, u.email, 'Your Ahadi login email was changed',
+      `Ahadi support changed the login email of your account. If you did not ask for this, contact Ahadi now. Withdrawals are paused for ${EMAIL_CHANGE_PAUSE_HOURS} hours.`, '/help#contact')).ok;
+  }
+  return { oldTold };
 }
 
 export async function renameAccount(db: Db, actor: string, userId: string, name: string) {

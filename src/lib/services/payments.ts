@@ -1,3 +1,6 @@
+import { manualMode } from '../mode';
+import { confirmPledge } from './committeePledges';
+import { addTask } from './messageTasks';
 import type { Db } from '../db';
 import { APP_URL } from '../config';
 import { newId, receiptNo } from '../ids';
@@ -291,7 +294,10 @@ async function afterSuccess(db: Db, p: any) {
     [p.pledge_id],
   );
   if (row) {
-    await notify(db, {
+    // A real payment from the pledged number proves the number. Test payments never do.
+    if (p.provider !== 'mock' && p.payer_phone && p.payer_phone === row.phone) await confirmPledge(db, p.pledge_id, { via: 'payment', actor: null });
+    if (manualMode()) await addTask(db, { eventId: row.event_id, pledgeId: p.pledge_id, kind: 'thanks', key: `thanks:${p.id}`, vars: { amount: Number(p.pledge_credit), receipt: p.receipt_no } });
+    else await notify(db, {
       to: row.phone, stage: 'thanks', eventType: row.type as EventType, locale: row.locale, purpose: 'thanks', eventId: row.event_id,
       vars: { name: row.name.split(' ')[0], event: row.title, amount: formatMoney(Number(p.pledge_credit), p.currency), link: `${APP_URL()}/r/${p.receipt_no}` },
     });

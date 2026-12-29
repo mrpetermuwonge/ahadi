@@ -1,6 +1,8 @@
 import type { Db } from '../db';
 import { audit } from '../audit';
 import { alertPayoutRequested } from './committeeAlerts';
+import { adminAlert } from './adminAlerts';
+import { formatMoney } from '../money';
 import { EVENT_TYPES, type EventType } from '../eventTypes';
 import { newId } from '../ids';
 import { eventTotals, post, reverse } from '../ledger';
@@ -29,6 +31,12 @@ async function nextGate(q: Db, event: any, requestedBy: string): Promise<'in_rev
   return 'processing';
 }
 
+/** After an email change withdrawals rest for 72 hours, in case it was not really the owner who asked. */
+async function assertNotPaused(q: Db, userId: string) {
+  const [u] = await q.query('SELECT 1 FROM users WHERE id=$1 AND payouts_paused_until > now()', [userId]);
+  if (u) throw new PayoutError('payouts_paused');
+}
+
 export async function requestPayout(db: Db, a: { eventId: string; userId: string; accountId: string; amount: number }) {
   if (!Number.isSafeInteger(a.amount) || a.amount <= 0) throw new PayoutError('invalid_amount');
   const payout = await db.tx(async (q) => {
@@ -38,6 +46,8 @@ export async function requestPayout(db: Db, a: { eventId: string; userId: string
     const [acct] = await q.query('SELECT * FROM payout_accounts WHERE id=$1 AND user_id=$2', [a.accountId, a.userId]);
     if (!acct) throw new PayoutError('account_not_found');
     if (!acct.verified) throw new PayoutError('account_not_verified');
+    if (acct.usable_from && new Date(acct.usable_from) > new Date()) throw new PayoutError('account_waiting');
+    await assertNotPaused(q, a.userId);
     const totals = await eventTotals(q, a.eventId);
     if (a.amount > totals.available) throw new PayoutError('insufficient_balance');
 
@@ -67,6 +77,7 @@ export async function requestPayout(db: Db, a: { eventId: string; userId: string
   });
   // Tell the treasurer(s) and other organizers straight away, so a withdrawal is never a surprise.
   await alertPayoutRequested(db, payout);
+  if (payout.status === 'in_review') await alertStaffPayout(db, payout);
   if (payout.status === 'processing') await executePayout(db, payout.id);
   return payout;
 }
@@ -77,6 +88,7 @@ export async function secondApprove(db: Db, payoutId: string, userId: string) {
     const [p] = await q.query('SELECT * FROM payouts WHERE id=$1 FOR UPDATE', [payoutId]);
     if (!p || p.status !== 'awaiting_second_approval') throw new PayoutError('not_awaiting_approval');
     if (p.requested_by === userId) throw new PayoutError('same_person');
+    await assertNotPaused(q, p.requested_by);
     const [m] = await q.query(`SELECT role FROM event_members WHERE event_id=$1 AND user_id=$2`, [p.event_id, userId]);
     if (!m || !['owner', 'treasurer'].includes(m.role)) throw new PayoutError('forbidden');
     const [e] = await q.query('SELECT * FROM events WHERE id=$1', [p.event_id]);
@@ -86,8 +98,12 @@ export async function secondApprove(db: Db, payoutId: string, userId: string) {
     return u;
   });
   if (p.status === 'processing') await executePayout(db, p.id);
+  else if (p.status === 'in_review') await alertStaffPayout(db, p);
   return p;
 }
+
+const alertStaffPayout = (db: Db, p: any) =>
+  adminAlert(db, { kind: 'payout', key: `payout:${p.id}`, line: `A withdrawal of ${formatMoney(Number(p.amount), p.currency)} is waiting for review`, path: '/admin?tab=payouts' });
 
 export async function adminReview(db: Db, payoutId: string, adminId: string, approve: boolean, note: string) {
   const p = await db.tx(async (q) => {
@@ -97,6 +113,9 @@ export async function adminReview(db: Db, payoutId: string, adminId: string, app
     const [own] = await q.query(`SELECT 1 FROM event_members WHERE event_id=$1 AND user_id=$2`, [p.event_id, adminId]);
     if (own || p.requested_by === adminId) throw new PayoutError('conflict_of_interest');
     if (approve) {
+      await assertNotPaused(q, p.requested_by);
+      const [a] = await q.query('SELECT verified FROM payout_accounts WHERE id=$1', [p.account_id]);
+      if (!a?.verified) throw new PayoutError('account_not_verified');
       const [u] = await q.query(`UPDATE payouts SET status='processing', reviewed_by=$2, updated_at=now() WHERE id=$1 RETURNING *`, [payoutId, adminId]);
       await audit(q, { actor: adminId, action: 'payout.approved', entityType: 'payout', entityId: payoutId, eventId: p.event_id, details: { note } });
       return u;

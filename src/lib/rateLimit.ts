@@ -3,6 +3,8 @@
  * scraping). Counted in memory, which is right for one server; with several servers use a shared store
  * (e.g. Redis) instead (see TODO.md). Business limits (codes per phone, pledges per phone) stay in the services.
  */
+import { onWorkers } from './db';
+
 type Bucket = { limit: number; windowMs: number };
 
 /** Stricter limits for sign-in and code endpoints than for ordinary actions. */
@@ -36,6 +38,9 @@ export function checkRate(ip: string, path: string, method: string, now = Date.n
 }
 
 export function clientIp(req: Request): string {
+  // Cloudflare writes the real address here; the first x-forwarded-for entry can be made up by the visitor.
+  const cf = onWorkers() ? req.headers.get('cf-connecting-ip') : null;
+  if (cf && !['127.0.0.1', '::1'].includes(cf)) return cf;
   const fwd = req.headers.get('x-forwarded-for');
   return (fwd ? fwd.split(',')[0]!.trim() : req.headers.get('x-real-ip')) || 'local';
 }

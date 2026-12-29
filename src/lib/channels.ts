@@ -70,7 +70,7 @@ export async function sendWhatsAppCode(db: Db, toE164: string, code: string, loc
   let r: SendResult;
   if (provider === 'meta') r = await sendViaMeta(toE164, code, locale);
   else {
-    console.log(`[whatsapp] to ${toE164}: your Ahadi code is ${code}`);
+    if (process.env.NODE_ENV !== 'production') console.log(`[whatsapp] to ${toE164}: your Ahadi code is ${code}`);
     r = { ok: true, ref: 'console' };
   }
   // Never store the code itself in the log.
@@ -109,10 +109,11 @@ export async function sendEmail(db: Db, to: string, subject: string, text: strin
   let r: SendResult;
   if (provider === 'resend') r = await sendViaResend(to, subject, text, html);
   else {
-    console.log(`[email] to ${to}: ${subject} — ${text}`);
+    if (process.env.NODE_ENV !== 'production') console.log(`[email] to ${to}: ${subject} — ${text}`);
     r = { ok: true, ref: 'console' };
   }
-  await log(db, 'email', to, subject, purpose, provider, r);
+  // The subject holds the code, so it is never stored.
+  await log(db, 'email', to, purpose.startsWith('otp') ? 'login code' : subject, purpose, provider, r);
   return r;
 }
 

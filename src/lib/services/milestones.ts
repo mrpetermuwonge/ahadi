@@ -8,6 +8,8 @@ import { sendEmail } from '../channels';
 import type { EventType } from '../eventTypes';
 import { newId } from '../ids';
 import { getSettings } from '../settings';
+import { manualMode } from '../mode';
+import { canSendOptionalEmail } from './emailQuota';
 
 const MILESTONES = [25, 50, 75, 100];
 
@@ -47,7 +49,9 @@ export async function checkMilestones(db: Db, eventId: string) {
   for (const o of owners) {
     const vars = { event: e.title, percent: String(top), link: `${APP_URL()}/app/e/${eventId}` };
     // Owners who signed up by email / Google and have not added a phone get the notice by email.
-    if (o.phone) {
+    if (manualMode()) {
+      if (!o.email || !(await canSendOptionalEmail(db))) continue;
+    } else if (o.phone) {
       await notify(db, { to: o.phone, stage: 'milestone', eventType: e.type as EventType, locale: o.locale, purpose: 'milestone', eventId, vars });
       continue;
     }

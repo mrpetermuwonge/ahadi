@@ -2,6 +2,7 @@ import type { Db } from './db';
 import { isSombre, type EventType } from './eventTypes';
 import { newId } from './ids';
 import { renderMessage } from './messages';
+import { manualMode } from './mode';
 import { getSettings } from './settings';
 import { fillTemplate, sendSms } from './sms';
 import { sendWhatsAppTemplate, whatsappProviderName } from './channels';
@@ -29,7 +30,9 @@ export interface Notice {
 
 const fallbackOn = () => process.env.NOTIFY_SMS_FALLBACK !== 'false';
 
-export async function notify(db: Db, n: Notice): Promise<{ ok: boolean; channel: 'whatsapp' | 'sms' }> {
+export async function notify(db: Db, n: Notice): Promise<{ ok: boolean; channel: 'whatsapp' | 'sms' | 'manual' }> {
+  // No service sends anything in manual mode, so nothing may be logged as sent. The caller made a to-do task instead.
+  if (manualMode()) return { ok: false, channel: 'manual' };
   // SMS wording (admins can override it per event type); also kept in the log for a later fallback.
   const smsText = await renderMessage(db, n.eventType, n.locale, n.stage, n.vars);
   const settings = await getSettings(db);
@@ -45,7 +48,7 @@ export async function notify(db: Db, n: Notice): Promise<{ ok: boolean; channel:
         { type: 'body', parameters: WA_PARAMS[n.stage].map((k) => ({ type: 'text', text: n.vars[k] ?? '' })) },
       ]);
     } else {
-      console.log(`[whatsapp] to ${n.to} (${name}/${lang}): ${fillTemplate(WA_BODIES[lang][variant][n.stage], n.vars)}`);
+      if (process.env.NODE_ENV !== 'production') console.log(`[whatsapp] to ${n.to} (${name}/${lang}): ${fillTemplate(WA_BODIES[lang][variant][n.stage], n.vars)}`);
       r = { ok: true, ref: 'console' };
     }
     await db.query(

@@ -24,6 +24,11 @@ export async function runRetention(db: Db) {
                              WHERE created_at < now() - interval '${RETENTION.messageBodiesDays} days' AND body NOT LIKE '[removed%'`),
     webhookPayloads: await n(`UPDATE webhook_events SET payload='{}'::jsonb
                                WHERE received_at < now() - interval '${RETENTION.webhookPayloadsDays} days' AND payload <> '{}'::jsonb`),
+    requestLimits: await n(`DELETE FROM request_limits WHERE at < now() - interval '2 days'`),
+    savedPledges: await n(`DELETE FROM pledger_saved WHERE expires_at < now()`),
+    confirmLinks: await n(`DELETE FROM pledge_confirm_links WHERE expires_at < now() - interval '30 days'`),
+    memberInvites: await n(`DELETE FROM member_invites WHERE claimed_by IS NULL AND expires_at < now() - interval '30 days'`),
+    adminAlerts: await n(`DELETE FROM admin_alerts WHERE created_at < now() - interval '90 days'`),
     lockouts: await n(`DELETE FROM login_lockouts WHERE locked_until IS NOT NULL AND locked_until < now() - interval '1 day'`),
   };
   await record(db, 'retention', true, r);

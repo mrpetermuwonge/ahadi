@@ -10,6 +10,8 @@ import { getSettings } from '../settings';
 import { formatDate, nextAllowedTime, inQuietHours, localDate } from '../time';
 import { applyGatewayStatus, refreshPayment } from './payments';
 import { checkProcessingPayouts } from './payouts';
+import { manualMode } from '../mode';
+import { addTask } from './messageTasks';
 
 /** Organizer's SMS allowance: free per event, then the owner's purchased credits. */
 /** Messages the organizer's allowance pays for (free ones first, then bought message credits). */
@@ -32,16 +34,17 @@ export async function takeMessageCredit(db: Db, eventId: string, reason: (typeof
   return true;
 }
 
-/** Send due reminders. Respects opt-outs, quiet hours (Africa/Kampala) and fully-paid pledges. */
+/** Send due reminders, or in manual mode put each one on the organizer's to-do list. Respects opt-outs, quiet hours (Africa/Kampala) and fully-paid pledges. */
 export async function runReminders(db: Db, now = new Date()) {
   const s = await getSettings(db);
   const due = await db.query(
-    `SELECT r.*, p.access_token, p.due_date, p.event_id, pl.name, pl.phone, pl.locale, pl.opted_out, e.title, e.type, e.currency, e.status AS event_status, e.frozen
+    `SELECT r.*, p.access_token, p.due_date, p.event_id, pl.name, pl.phone, pl.locale, (pl.opted_out OR p.reminders_stopped_at IS NOT NULL) AS opted_out, e.title, e.type, e.currency, e.status AS event_status, e.frozen
        FROM reminders r JOIN pledges p ON p.id=r.pledge_id JOIN pledgers pl ON pl.id=p.pledger_id JOIN events e ON e.id=p.event_id
       WHERE r.status='scheduled' AND r.send_at <= $1 ORDER BY r.send_at LIMIT 500`,
     [now.toISOString()],
   );
   let sent = 0;
+  let queued = 0;
   for (const r of due) {
     const skip = async (reason: string) =>
       db.query(`UPDATE reminders SET status='skipped', skip_reason=$2 WHERE id=$1 AND status='scheduled'`, [r.id, reason]);
@@ -49,6 +52,13 @@ export async function runReminders(db: Db, now = new Date()) {
     if (r.event_status !== 'active' || r.frozen) { await skip('event_inactive'); continue; }
     const bal = await pledgeBalance(db, r.pledge_id);
     if (bal.balance <= 0) { await skip('paid'); continue; }
+    if (manualMode()) {
+      // Waiting for a person, not sent: it becomes "sent" only when someone says so.
+      await addTask(db, { eventId: r.event_id, pledgeId: r.pledge_id, kind: 'reminder', key: `reminder:${r.id}`, reminderId: r.id });
+      await db.query(`UPDATE reminders SET status='queued' WHERE id=$1 AND status='scheduled'`, [r.id]);
+      queued++;
+      continue;
+    }
     if (inQuietHours(now, s.quiet_hours_start, s.quiet_hours_end)) {
       await db.query(`UPDATE reminders SET send_at=$2 WHERE id=$1`, [r.id, nextAllowedTime(now, s.quiet_hours_start, s.quiet_hours_end).toISOString()]);
       continue;
@@ -65,7 +75,7 @@ export async function runReminders(db: Db, now = new Date()) {
     if (!res.ok) await db.query(`UPDATE reminders SET status='failed' WHERE id=$1`, [r.id]);
     else sent++;
   }
-  return { checked: due.length, sent };
+  return { checked: due.length, sent, queued };
 }
 
 /** Pending payments older than the provider timeout are checked with the gateway, then expired. */

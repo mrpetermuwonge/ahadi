@@ -9,14 +9,18 @@ import { codeEmailHtml, emailProviderName, sendEmail, sendWhatsAppCode, whatsapp
 import { audit } from '../audit';
 import { getSettings } from '../settings';
 import { PRIVACY_VERSION } from '../privacy';
+import { manualMode } from '../mode';
+import { withinLimit } from '../limits';
+import { emailDailyLimit, emailsSentToday, emailWarnAt, emailWorks } from './emailQuota';
+import { adminAlert } from './adminAlerts';
 
 /**
- * Passwordless login. Three ways in:
- *   - phone number: 6-digit code via WhatsApp (falls back to SMS if WhatsApp fails, unless OTP_SMS_FALLBACK=false)
+ * Passwordless login:
  *   - email address: 6-digit code by email
  *   - Google account (see google.ts)
- * Protections: max 3 codes per identifier per 10 minutes, codes expire after 5 minutes and allow 5 wrong
- * guesses, and 10 failures in a row lock the identifier for 30 minutes.
+ *   - phone number: 6-digit code via WhatsApp or SMS, only when PHONE_MESSAGES=automatic (lib/mode.ts)
+ * Protections: codes last 10 minutes and allow 5 wrong guesses, 10 failures in a row lock the identifier for
+ * 30 minutes, and codes per address, per internet connection and per day are limited in the database.
  */
 export class AuthError extends Error {
   constructor(public code: string) {
@@ -29,7 +33,10 @@ export type CodePurpose = 'login' | 'add_phone' | 'pledger' | 'step_up';
 export type Channel = 'whatsapp' | 'sms' | 'email';
 
 const hashCode = (identifier: string, code: string) => sha256(`${APP_SECRET()}:${identifier}:${code}`);
+export const CODE_MINUTES = 10;
 export const SESSION_DAYS = 30;
+/** "This is a shared phone": the cookie ends with the browser, and the server forgets it after this long. */
+export const SHARED_SESSION_HOURS = 12;
 /** Ahadi staff sessions are short: an admin login lasts one working day. */
 export const ADMIN_SESSION_HOURS = 8;
 
@@ -47,9 +54,8 @@ export function parseIdentifier(kind: IdKind, raw: string): string {
 
 const list = (env: string | undefined, norm: (s: string) => string | null) =>
   (env || '').split(',').map((p) => norm(p.trim())).filter(Boolean) as string[];
-export const isAdminIdentity = (phone: string | null, email: string | null) =>
-  (!!phone && list(process.env.ADMIN_PHONES, normalizePhone).includes(phone)) ||
-  (!!email && list(process.env.ADMIN_EMAILS, normalizeEmail).includes(email));
+/** The first super admin comes from ADMIN_EMAILS. Phone numbers never make anyone an admin: they prove nothing. */
+export const isAdminEmail = (email: string | null) => !!email && list(process.env.ADMIN_EMAILS, normalizeEmail).includes(email);
 
 async function assertNotLocked(db: Db, identifier: string) {
   const [lock] = await db.query('SELECT locked_until FROM login_lockouts WHERE identifier=$1', [identifier]);
@@ -90,17 +96,46 @@ async function assertCodeAllowance(db: Db, identifier: string) {
   if (r.last10 >= s.otp_max_per_10min || r.last24h >= s.otp_max_per_day) throw new AuthError('too_many_codes');
 }
 
+/** Login codes by email: 5 an hour per address, 10 an hour per internet connection, and the plan's daily limit. */
+async function assertEmailAllowance(db: Db, email: string, ip: string | undefined) {
+  if (codesOnScreen()) return;
+  if (emailWorks()) {
+    const sent = await emailsSentToday(db);
+    if (sent >= emailDailyLimit()) throw new AuthError('email_limit_today');
+    if (sent >= emailWarnAt()) await adminAlert(db, { kind: 'email_limit', key: `email_limit:${new Date().toISOString().slice(0, 10)}`, line: `${sent} of ${emailDailyLimit()} emails used today`, path: '/admin?tab=system' });
+  } else if (process.env.NODE_ENV === 'production') {
+    // Never pretend: without an email service no code can arrive.
+    throw new AuthError('email_not_set_up');
+  }
+  if (ip && ip !== 'local' && !(await withinLimit(db, 'code_ip', ip, 10, 3600))) throw new AuthError('too_many_codes');
+  if (!(await withinLimit(db, 'code_email', email, 5, 3600))) throw new AuthError('too_many_codes');
+}
+
 /** Create and send a code. Returns the normalised identifier and the channel actually used. */
 export async function requestCode(
   db: Db,
-  a: { kind: IdKind; value: string; locale?: string; purpose?: CodePurpose },
+  a: { kind: IdKind; value: string; locale?: string; purpose?: CodePurpose; ip?: string },
 ): Promise<{ identifier: string; channel: Channel; devCode?: string }> {
   const identifier = parseIdentifier(a.kind, a.value);
   const purpose = a.purpose ?? 'login';
   const locale = a.locale ?? 'en';
+  // No paid WhatsApp or SMS service: a phone number can not be proven, so no code is ever made for one.
+  if (a.kind === 'phone' && manualMode()) throw new AuthError('phone_codes_off');
   await assertNotLocked(db, identifier);
-  await assertCodeAllowance(db, identifier);
+  if (a.kind === 'email') await assertEmailAllowance(db, identifier, a.ip);
+  else await assertCodeAllowance(db, identifier);
   const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+
+  // Saved before it is sent, so a code that arrives always works.
+  const otpId = newId('otp');
+  await db.query(
+    `INSERT INTO otp_codes(id, identifier, code_hash, channel, purpose, expires_at) VALUES ($1,$2,$3,$4,$5, now() + interval '${CODE_MINUTES} minutes')`,
+    [otpId, identifier, hashCode(identifier, code), a.kind === 'email' ? 'email' : 'whatsapp', purpose],
+  );
+  const failed = async () => {
+    await db.query('DELETE FROM otp_codes WHERE id=$1', [otpId]);
+    return new AuthError('send_failed');
+  };
 
   let channel: Channel;
   if (a.kind === 'email') {
@@ -108,85 +143,87 @@ export async function requestCode(
     const subject = fillTemplate(EMAIL_SUBJECT[locale] ?? EMAIL_SUBJECT.en, { code });
     const text = fillTemplate(OTP_TEMPLATE[locale] ?? OTP_TEMPLATE.en, { code });
     const r = await sendEmail(db, identifier, subject, text, codeEmailHtml(EMAIL_HEADING[locale] ?? EMAIL_HEADING.en, code, EMAIL_NOTE[locale] ?? EMAIL_NOTE.en), `otp_${purpose}`);
-    if (!r.ok) throw new AuthError('send_failed');
+    if (!r.ok) throw await failed();
   } else {
     channel = 'whatsapp';
     const r = await sendWhatsAppCode(db, identifier, code, locale, `otp_${purpose}`);
     if (!r.ok) {
       // WhatsApp can fail (number not on WhatsApp, template not approved, outage). SMS keeps login working.
-      if (process.env.OTP_SMS_FALLBACK === 'false') throw new AuthError('send_failed');
+      if (process.env.OTP_SMS_FALLBACK === 'false') throw await failed();
       channel = 'sms';
       const s = await sendSms(db, identifier, fillTemplate(OTP_TEMPLATE[locale] ?? OTP_TEMPLATE.en, { code }), 'otp');
-      if (!s.ok) throw new AuthError('send_failed');
+      if (!s.ok) throw await failed();
+      await db.query(`UPDATE otp_codes SET channel='sms' WHERE id=$1`, [otpId]);
     }
   }
-  await db.query(
-    `INSERT INTO otp_codes(id, identifier, code_hash, channel, purpose, expires_at) VALUES ($1,$2,$3,$4,$5, now() + interval '5 minutes')`,
-    [newId('otp'), identifier, hashCode(identifier, code), channel, purpose],
-  );
   return { identifier, channel, devCode: devVisible(channel) ? code : undefined };
 }
 
-/** Check a code (any purpose). Throws on failure and counts towards the lockout. */
+/**
+ * Check a code (any purpose). Any code from the last 10 minutes works, so a slow first email is not an error after
+ * a second one was asked for; using one cancels the rest. Throws on failure and counts towards the lockout.
+ */
 export async function consumeCode(db: Db, identifier: string, code: string, purpose: CodePurpose) {
   if (!/^\d{6}$/.test(code)) throw new AuthError('invalid_code');
   await assertNotLocked(db, identifier);
+  // One statement: two people pressing at once can not both use the same code.
+  const active = `identifier=$1 AND purpose=$2 AND used_at IS NULL AND expires_at > now()`;
   const [otp] = await db.query(
-    `SELECT * FROM otp_codes WHERE identifier=$1 AND purpose=$2 AND used_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 1`,
-    [identifier, purpose],
+    `UPDATE otp_codes SET used_at=now() WHERE ${active} AND attempts < 5 AND code_hash=$3 RETURNING id`,
+    [identifier, purpose, hashCode(identifier, code)],
   );
-  const ok = otp && otp.attempts < 5 && otp.code_hash === hashCode(identifier, code);
-  if (!ok) {
-    if (otp) await db.query('UPDATE otp_codes SET attempts = attempts + 1 WHERE id=$1', [otp.id]);
+  if (!otp) {
+    const live = await db.query(`UPDATE otp_codes SET attempts = attempts + 1 WHERE ${active} RETURNING id`, [identifier, purpose]);
     await db.query(
       `INSERT INTO login_lockouts(identifier, failures) VALUES ($1, 1)
        ON CONFLICT (identifier) DO UPDATE SET failures = login_lockouts.failures + 1,
          locked_until = CASE WHEN login_lockouts.failures + 1 >= 10 THEN now() + interval '30 minutes' ELSE login_lockouts.locked_until END`,
       [identifier],
     );
-    throw new AuthError(otp ? 'wrong_code' : 'expired_code');
+    throw new AuthError(live.length ? 'wrong_code' : 'expired_code');
   }
-  await db.query('UPDATE otp_codes SET used_at=now() WHERE id=$1', [otp.id]);
+  await db.query(`UPDATE otp_codes SET used_at=now() WHERE ${active}`, [identifier, purpose]);
   await db.query('DELETE FROM login_lockouts WHERE identifier=$1', [identifier]);
 }
 
-/** The login phone is proven by the code, so it becomes a verified mobile money payout destination. */
+/** Offer the login phone as a mobile money number. Ahadi staff still check the registered name before it can be used. */
 async function ensurePhonePayoutAccount(db: Db, userId: string, phone: string) {
   const acct = await db.query(`SELECT 1 FROM payout_accounts WHERE user_id=$1 AND kind='mobile_money' AND phone=$2`, [userId, phone]);
   if (acct.length === 0) {
     await db.query(
-      `INSERT INTO payout_accounts(id, user_id, kind, label, phone, verified) VALUES ($1,$2,'mobile_money','My mobile money',$3,true)`,
+      `INSERT INTO payout_accounts(id, user_id, kind, label, phone, verified) VALUES ($1,$2,'mobile_money','My mobile money',$3,false)`,
       [newId('pa'), userId, phone],
     );
   }
 }
 
-export async function createSession(db: Db, userId: string): Promise<string> {
+export async function createSession(db: Db, userId: string, opts: { shared?: boolean } = {}): Promise<string> {
   const token = randomId(40);
   const [u] = await db.query<{ is_admin: boolean; suspended_at: string | null }>('SELECT is_admin, suspended_at FROM users WHERE id=$1', [userId]);
   // A suspended account (Admin → Accounts) can never start a session, whichever way it logs in.
   if (u?.suspended_at) throw new AuthError('account_suspended');
-  const life = u?.is_admin ? `${ADMIN_SESSION_HOURS} hours` : `${SESSION_DAYS} days`;
-  await db.query(`INSERT INTO sessions(token_hash, user_id, expires_at) VALUES ($1,$2, now() + interval '${life}')`, [sha256(token), userId]);
+  const life = u?.is_admin ? `${ADMIN_SESSION_HOURS} hours` : opts.shared ? `${SHARED_SESSION_HOURS} hours` : `${SESSION_DAYS} days`;
+  await db.query(`INSERT INTO sessions(token_hash, user_id, expires_at, shared) VALUES ($1,$2, now() + interval '${life}', $3)`, [sha256(token), userId, !!opts.shared]);
   return token;
 }
 
-/** People listed in ADMIN_PHONES / ADMIN_EMAILS are super admins (this is how the first admin is created). */
+/** People listed in ADMIN_EMAILS are super admins (this is how the first admin is created). The email must be proven. */
 async function promoteIfAdmin(db: Db, user: any) {
-  if (isAdminIdentity(user.phone, user.email) && (!user.is_admin || user.admin_role !== 'super')) {
+  if (isAdminEmail(user.email) && (!user.is_admin || user.admin_role !== 'super')) {
     await db.query(`UPDATE users SET is_admin=true, admin_role='super' WHERE id=$1`, [user.id]);
+    await audit(db, { actor: user.id, action: 'admin.first_super', entityType: 'user', entityId: user.id });
   }
 }
 
 /** Log in (or sign up) with a phone or email code. */
-export async function verifyLoginCode(db: Db, a: { kind: IdKind; value: string; code: string }): Promise<{ userId: string; token: string }> {
+export async function verifyLoginCode(db: Db, a: { kind: IdKind; value: string; code: string; shared?: boolean }): Promise<{ userId: string; token: string }> {
   const identifier = parseIdentifier(a.kind, a.value);
   await consumeCode(db, identifier, a.code, 'login');
-  return signInUser(db, a.kind, identifier);
+  return signInUser(db, a.kind, identifier, { shared: a.shared });
 }
 
 /** Organizer sign-in (or sign-up) for an identifier already proven by a code. */
-export async function signInUser(db: Db, kind: IdKind, identifier: string): Promise<{ userId: string; token: string }> {
+export async function signInUser(db: Db, kind: IdKind, identifier: string, opts: { shared?: boolean } = {}): Promise<{ userId: string; token: string }> {
   const a = { kind };
   const col = a.kind === 'phone' ? 'phone' : 'email';
   let [user] = await db.query(`SELECT * FROM users WHERE ${col}=$1`, [identifier]);
@@ -199,9 +236,9 @@ export async function signInUser(db: Db, kind: IdKind, identifier: string): Prom
   } else if (a.kind === 'email' && !user.email_verified_at) {
     await db.query('UPDATE users SET email_verified_at=now() WHERE id=$1', [user.id]);
   }
-  await promoteIfAdmin(db, user);
+  if (a.kind === 'email') await promoteIfAdmin(db, user);
   if (a.kind === 'phone') await ensurePhonePayoutAccount(db, user.id, identifier);
-  return { userId: user.id, token: await createSession(db, user.id) };
+  return { userId: user.id, token: await createSession(db, user.id, opts) };
 }
 
 /**
@@ -211,6 +248,7 @@ export async function signInUser(db: Db, kind: IdKind, identifier: string): Prom
 export async function loginWithGoogleProfile(
   db: Db,
   p: { sub: string; email: string | null; emailVerified: boolean; name: string | null },
+  opts: { shared?: boolean } = {},
 ): Promise<{ userId: string; token: string }> {
   const email = p.email && p.emailVerified ? normalizeEmail(p.email) : null;
   let [user] = await db.query('SELECT * FROM users WHERE google_sub=$1', [p.sub]);
@@ -228,8 +266,9 @@ export async function loginWithGoogleProfile(
   } else if (!user.name && p.name) {
     await db.query('UPDATE users SET name=$2 WHERE id=$1', [user.id, p.name.slice(0, 80)]);
   }
-  await promoteIfAdmin(db, user);
-  return { userId: user.id, token: await createSession(db, user.id) };
+  // Only when Google itself vouches for this address today, not because of an address saved earlier.
+  if (email && email === user.email) await promoteIfAdmin(db, user);
+  return { userId: user.id, token: await createSession(db, user.id, opts) };
 }
 
 /**
@@ -272,15 +311,15 @@ export async function addPhoneToUser(db: Db, userId: string, rawPhone: string, c
 const EMAIL_SUBJECT: Record<string, string> = { en: 'Your Ahadi code: {code}', lg: 'Koodi yo eya Ahadi: {code}', sw: 'Nambari yako ya Ahadi: {code}' };
 const EMAIL_HEADING: Record<string, string> = { en: 'Your login code', lg: 'Koodi yo ey\'okuyingira', sw: 'Nambari yako ya kuingia' };
 const EMAIL_NOTE: Record<string, string> = {
-  en: 'It expires in 5 minutes. If you did not ask for it, you can ignore this email.',
-  lg: 'Eggwaako mu ddakiika 5. Bw\'oba tewagisabye, buuka email eno.',
-  sw: 'Inaisha baada ya dakika 5. Kama hukuiomba, puuza barua pepe hii.',
+  en: 'It expires in 10 minutes. If you did not ask for it, you can ignore this email.',
+  lg: 'Eggwaako mu ddakiika 10. Bw\'oba tewagisabye, buuka email eno.',
+  sw: 'Inaisha baada ya dakika 10. Kama hukuiomba, puuza barua pepe hii.',
 };
 
 export async function userFromToken(db: Db, token: string | undefined | null) {
   if (!token) return null;
   const [u] = await db.query(
-    `SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at > now() AND u.suspended_at IS NULL`,
+    `SELECT u.*, s.shared AS session_shared FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at > now() AND u.suspended_at IS NULL`,
     [sha256(token)],
   );
   return u ?? null;

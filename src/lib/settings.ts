@@ -20,6 +20,8 @@ export const DEFAULT_SETTINGS = {
   new_event_review_threshold: 5000000, // flag new events (< 72h old) collecting more than this
   velocity_max_pledges_per_phone_per_hour: 5,
   velocity_max_payments_per_phone_per_10min: 5,
+  pledges_per_ip_per_hour: 60, // many phones on one mobile network share an address, so keep this generous
+  unconfirmed_alert_count: 20, // tell the organizer and staff when this many new pledges in a day are unconfirmed
   mobile_money_timeout_seconds: 60,
   whatsapp_messages_enabled: true, // pledger + organizer messages on WhatsApp (SMS fallback)
   quiet_hours_start: 21,

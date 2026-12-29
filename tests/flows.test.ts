@@ -49,6 +49,8 @@ beforeEach(async () => {
   setDbForTests(db);
   // Like local development: codes on screen, so code-sending limits are off (tested separately below).
   process.env.OTP_SHOW_ON_SCREEN = 'true';
+  // These flows are the ones a connected WhatsApp or SMS service uses. The hand-sent way is in manual.test.ts.
+  process.env.PHONE_MESSAGES = 'automatic';
 });
 
 describe('payments and idempotency', () => {
@@ -268,7 +270,7 @@ describe('security', () => {
     const ok = await verifyLoginCode(db, { ...phone('+256772666001'), code: r.devCode! });
     expect(ok.token.length).toBeGreaterThan(20);
     const [acct] = await db.query(`SELECT * FROM payout_accounts WHERE user_id=$1`, [ok.userId]);
-    expect(acct.verified).toBe(true);
+    expect(acct.verified).toBe(false); // offered, but Ahadi staff check the registered name first
     await requestCode(db, phone('0772666001'));
     for (let i = 0; i < 10; i++) await verifyLoginCode(db, { ...phone('0772666001'), code: '999999' }).catch(() => undefined);
     await expect(verifyLoginCode(db, { ...phone('0772666001'), code: '999999' })).rejects.toThrow('locked');
@@ -319,7 +321,7 @@ describe('security', () => {
     await addPhoneToUser(db, me.userId, '0772666010', p2.devCode!);
     const [m] = await db.query(`SELECT role FROM event_members WHERE event_id=$1 AND user_id=$2`, [e.id, me.userId]);
     expect(m.role).toBe('treasurer');
-    const accts = await db.query(`SELECT * FROM payout_accounts WHERE user_id=$1 AND verified`, [me.userId]);
+    const accts = await db.query(`SELECT * FROM payout_accounts WHERE user_id=$1 AND NOT verified`, [me.userId]);
     expect(accts.length).toBe(1);
     // A number that already belongs to an active account cannot be taken.
     const q = await requestCode(db, { kind: 'phone', value: '0700000080', purpose: 'add_phone' });

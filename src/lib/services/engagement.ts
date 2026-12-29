@@ -9,6 +9,9 @@ import { getSettings } from '../settings';
 import { inQuietHours } from '../time';
 import { EventError } from './events';
 import { takeMessageCredit } from './jobs';
+import { manualMode } from '../mode';
+import { addTask } from './messageTasks';
+import { localDate } from '../time';
 
 /**
  * Committee tools to keep supporters engaged:
@@ -26,7 +29,7 @@ async function owing(db: Db, eventId: string) {
     `SELECT p.id, p.access_token, p.display_name, pl.phone, pl.locale, x.bal
        FROM pledges p JOIN pledgers pl ON pl.id=p.pledger_id
        JOIN (SELECT pledge_id, SUM(amount) AS bal FROM ledger_entries WHERE event_id=$1 AND account='receivable' GROUP BY pledge_id) x ON x.pledge_id=p.id
-      WHERE p.event_id=$1 AND x.bal > 0 AND p.disputed_at IS NULL AND pl.deleted_at IS NULL AND pl.phone LIKE '+%'`,
+      WHERE p.event_id=$1 AND x.bal > 0 AND p.disputed_at IS NULL AND p.reminders_stopped_at IS NULL AND NOT pl.opted_out AND pl.deleted_at IS NULL AND pl.phone LIKE '+%'`,
     [eventId],
   );
 }
@@ -41,7 +44,8 @@ export async function owingSummary(db: Db, eventId: string) {
 
 export async function remindOwing(db: Db, eventId: string, actor: string) {
   const s = await getSettings(db);
-  if (inQuietHours(new Date(), s.quiet_hours_start, s.quiet_hours_end)) throw new EventError('quiet_hours');
+  // By hand, the to-do list warns about the hour when a message is opened.
+  if (!manualMode() && inQuietHours(new Date(), s.quiet_hours_start, s.quiet_hours_end)) throw new EventError('quiet_hours');
   // Claim the slot first so two clicks (or two committee members) can't both send.
   const claimed = await db.query(
     `UPDATE events SET last_nudged_at=now() WHERE id=$1 AND status='active' AND NOT frozen
@@ -51,6 +55,15 @@ export async function remindOwing(db: Db, eventId: string, actor: string) {
   if (!claimed[0]) throw new EventError('nudge_too_soon');
   const e = claimed[0];
   const rows = await owing(db, eventId);
+  if (manualMode()) {
+    let queued = 0;
+    for (const r of rows) {
+      const [open] = await db.query(`SELECT 1 FROM message_tasks WHERE pledge_id=$1 AND kind='reminder' AND status='open' LIMIT 1`, [r.id]);
+      if (!open && (await addTask(db, { eventId, pledgeId: r.id, kind: 'reminder', key: `nudge:${r.id}:${localDate()}`, vars: { nudge: 1 } }))) queued++;
+    }
+    await audit(db, { actor, action: 'pledgers.reminders_listed', entityType: 'event', entityId: eventId, eventId, details: { owing: rows.length, queued } });
+    return { owing: rows.length, sent: 0, noCredits: 0, queued };
+  }
   let sent = 0;
   let noCredits = 0;
   const round = Date.now();
@@ -64,7 +77,7 @@ export async function remindOwing(db: Db, eventId: string, actor: string) {
     if (res.ok) sent++;
   }
   await audit(db, { actor, action: 'pledgers.reminded', entityType: 'event', entityId: eventId, eventId, details: { owing: rows.length, sent } });
-  return { owing: rows.length, sent, noCredits };
+  return { owing: rows.length, sent, noCredits, queued: 0 };
 }
 
 export async function listUpdates(db: Db, eventId: string, includeHidden = false) {
@@ -91,7 +104,7 @@ export async function postUpdate(db: Db, eventId: string, actor: string, input: 
   let notified = 0;
   let notifySkipped = false;
   let noCredits = 0;
-  if (input.notifyPledgers) {
+  if (input.notifyPledgers && !manualMode()) {
     const [recent] = await db.query(
       `SELECT 1 FROM event_updates WHERE event_id=$1 AND id<>$2 AND notified > 0 AND created_at > now() - interval '${UPDATE_NOTIFY_GAP_HOURS} hours'`, [eventId, id]);
     const s = await getSettings(db);
