@@ -4,7 +4,7 @@ Mobile-first web app (installable PWA) for collecting, tracking and fulfilling p
 birthdays, hospital bills, funerals and community drives. Uganda first (UGX, Africa/Kampala, +256),
 built so Kenya, Tanzania and Rwanda are a configuration change (`src/lib/countries.ts`).
 
-**Stack:** Next.js 14 (App Router) + TypeScript + Tailwind · PostgreSQL (embedded PGlite for local use,
+**Stack:** Next.js 16 (App Router) + TypeScript + Tailwind · PostgreSQL (embedded PGlite for local use,
 any Postgres/Supabase in production) · pdf-lib / ExcelJS for exports · Vitest.
 
 ## Run it locally (no database or payment keys needed)
@@ -18,8 +18,9 @@ npm run db:seed        # demo wedding, hospital and funeral events
 npm run dev            # http://localhost:3000
 ```
 
-- Log in with a phone number (code by WhatsApp) or an email address (code by email, or "Continue with Google" once configured). In development the 6-digit code is shown on screen and printed in the terminal, because the WhatsApp and email providers are set to `console`.
-- Demo organizers: wedding `0772 100 200`, hospital `0752 300 400`, funeral `0782 500 600`. Admin: `0700 000 001` (from `ADMIN_PHONES`).
+- Organizers, committee and staff log in with an email code or "Continue with Google" (once configured). In development the 6-digit code is shown on screen and printed in the terminal. Pledgers need no login: they use a private link.
+- Demo organizers: `sarah@example.com` (wedding), `grace@example.com` (hospital), `joseph@example.com` (funeral). Staff: `admin@`, `finance@`, `trust@` and `support@example.com`.
+- WhatsApp messages are sent by hand from each event's To-do list. `PHONE_MESSAGES=automatic` brings back phone codes and automatic messages when a paid service is connected.
 - Payments use the **mock gateway**. On the "Check your phone" screen a yellow *Test gateway* box lets you approve, decline, time out, or send duplicate / out-of-order webhooks.
 - `npm run db:reset` wipes the local database. Stop the dev server before seeding or resetting (the embedded database allows one process at a time).
 
@@ -36,8 +37,8 @@ npm run dev            # http://localhost:3000
 ## Deploying
 
 1. Create a PostgreSQL database (Supabase, Neon, RDS…) and set `DATABASE_URL`. Migrations in `db/migrations` run automatically on first request (or `npm run db:migrate`).
-2. Set `APP_URL`, a long random `APP_SECRET`, `CRON_SECRET`, `ADMIN_PHONES`.
-3. Login codes: WhatsApp (`WHATSAPP_PROVIDER=meta` + token, phone number id, approved authentication template), email (`EMAIL_PROVIDER=resend` + `RESEND_API_KEY`, `EMAIL_FROM`), Google (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, redirect URI `{APP_URL}/api/auth/google/callback`). See `.env.example`.
+2. Set `APP_URL`, a long random `APP_SECRET`, `CRON_SECRET`, `ADMIN_EMAILS`, `ADMIN_ALERT_EMAILS`.
+3. Login codes: WhatsApp (`WHATSAPP_PROVIDER=meta` + token, phone number id, approved authentication template), email (`RESEND_API_KEY`, `EMAIL_FROM`), Google (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, redirect URI `{APP_URL}/api/auth/google/callback`). See `.env.example`.
    SMS: set `SMS_PROVIDER=africastalking` with `AT_USERNAME`, `AT_API_KEY`, `AT_SENDER_ID` (confirm the API against Africa's Talking's current docs).
 4. Schedule the background jobs (any scheduler that can send an HTTP POST with header `x-cron-secret`):
    - `POST /api/cron/pending` every 2 minutes — re-checks pending mobile money prompts, expires stale ones, confirms payouts

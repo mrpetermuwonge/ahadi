@@ -12,16 +12,20 @@
   "observability": { "enabled": true },
   // Background jobs (UTC). Every 30 minutes so the free Neon database can sleep in between; 23:00 UTC = 02:00 Kampala.
   "triggers": { "crons": ["*/30 * * * *", "0 23 * * *"] },
-  // Settings that are not secret. APP_SECRET, CRON_SECRET and ADMIN_PHONES are kept
-  // as secrets in the Cloudflare dashboard (this repository is public).
+  // Settings that are not secret. Kept as secrets in the Cloudflare dashboard (this repository is public):
+  // APP_SECRET, CRON_SECRET, ADMIN_EMAILS, ADMIN_ALERT_EMAILS, and when you have them RESEND_API_KEY,
+  // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY. See docs/cloudflare.md.
   "vars": {
     "APP_URL": "https://test.ahadipledges.com",
     "INTERNAL_CRON": "false",
     // Test mode: login codes show on screen. Only safe because Cloudflare Access locks test.ahadipledges.com, and
     // cloudflare/worker.ts refuses every other address while this is on. Set to "false" before going public.
     "OTP_SHOW_ON_SCREEN": "true",
+    // manual: people send WhatsApp messages themselves from the to-do list; logging in is by email or Google.
+    "PHONE_MESSAGES": "manual",
+    // Real emails start as soon as the RESEND_API_KEY secret is added.
+    "EMAIL_FROM": "Ahadi <login@ahadipledges.com>",
     "WHATSAPP_PROVIDER": "console",
-    "EMAIL_PROVIDER": "console",
     "SMS_PROVIDER": "console",
     "PAYMENT_PROVIDERS": "mock"
   },

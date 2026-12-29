@@ -71,6 +71,8 @@ try {
   await waitFor(`${BASE}/api/health`);
   const { runRoleTests } = await import('../tests/e2e/roles.e2e.mjs');
   failed = await runRoleTests(BASE);
+  const { runAppTests } = await import('../tests/e2e/app.e2e.mjs');
+  failed += await runAppTests(BASE);
 } catch (e) {
   console.error(e);
   failed = failed || 1;

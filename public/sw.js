@@ -4,13 +4,14 @@
    - Private pages (organizer and admin dashboards, personal pledge links, My pledges, payments, receipts,
      support conversations) are NEVER stored on the device: on a shared phone they must not survive a logout.
    - API calls and money actions: never cached (always network).
-   The cache name changed from ahadi-v1, so copies of private pages saved by older versions are deleted. */
-const CACHE = 'ahadi-v2';
+   Every build registers /sw.js?v=<build>, so each version has its own cache and old copies are deleted.
+   A new version waits: it takes over when the person taps "Update now" (the page sends 'ahadi:update'). */
+const CACHE = `ahadi-${new URL(self.location.href).searchParams.get('v') || 'dev'}`;
 const PUBLIC_PAGE = (p) => p === '/' || p === '/help' || p === '/privacy' || p === '/terms' || p === '/login' || /^\/e\/[^/]+\/?$/.test(p);
 const SHELL = ['/', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
 });
 
 self.addEventListener('activate', (e) => {
@@ -24,11 +25,13 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
 
-  if (url.pathname.startsWith('/_next/static/') || url.pathname.endsWith('.svg')) {
+  if (url.pathname.startsWith('/_next/static/') || url.pathname.endsWith('.svg') || url.pathname.startsWith('/icons/')) {
     e.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
         return res;
       })),
     );
@@ -40,8 +43,11 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
+          // Only good pages, and never the sign-in page of a locked test site in place of ours.
+          if (res.ok && !res.redirected) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(req, copy));
+          }
           return res;
         })
         .catch(() => caches.match(req).then((hit) => hit || caches.match('/'))),
@@ -51,5 +57,6 @@ self.addEventListener('fetch', (e) => {
 
 // Logout: the page asks us to forget every stored page.
 self.addEventListener('message', (e) => {
+  if (e.data === 'ahadi:update') self.skipWaiting();
   if (e.data === 'ahadi:clear') e.waitUntil(caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))));
 });

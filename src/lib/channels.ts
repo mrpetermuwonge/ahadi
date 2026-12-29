@@ -80,7 +80,9 @@ export async function sendWhatsAppCode(db: Db, toE164: string, code: string, loc
 
 // ---------------- Email ----------------
 
-export const emailProviderName = () => (process.env.EMAIL_PROVIDER === 'resend' ? 'resend' : 'console');
+/** Adding the RESEND_API_KEY secret is enough to switch real emails on; EMAIL_PROVIDER=console forces them off. */
+export const emailProviderName = () =>
+  (process.env.EMAIL_PROVIDER === 'resend' || (!process.env.EMAIL_PROVIDER && process.env.RESEND_API_KEY) ? 'resend' : 'console');
 
 /**
  * Email via Resend (https://resend.com): POST /emails with a Bearer API key.

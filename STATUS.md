@@ -1,4 +1,8 @@
-# Ahadi Phase 1 — status (12 Nov 2026)
+# Ahadi — status
+
+**29 Dec 2026 (v1.34):** login is by email or Google, pledgers need no login, and WhatsApp messages are sent by hand from the To-do list (`PHONE_MESSAGES=manual`). The sections below about phone codes and automatic messages describe `PHONE_MESSAGES=automatic`. See `CHANGES.md`.
+
+# Phase 1 (12 Nov 2026)
 
 ## Verified
 

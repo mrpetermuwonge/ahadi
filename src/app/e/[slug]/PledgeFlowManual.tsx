@@ -98,6 +98,7 @@ export function PledgeFlowManual({ event, quickAmounts, fee, tips }: PledgeFlowP
         window.location.href = p.data.redirectUrl ?? `/pay/${p.data.id}`;
         return;
       }
+      window.dispatchEvent(new Event('ahadi:thanks')); // now is a good moment to offer the app
       setDone({ token: r.data.token, name: d.name.trim().split(/\s+/)[0]!, phone: d.phone, amount });
       clearDraft();
       setD(EMPTY);
@@ -120,7 +121,7 @@ export function PledgeFlowManual({ event, quickAmounts, fee, tips }: PledgeFlowP
 
   const failed = error && <Alert kind="bad">{t(`err.${error}` as any)}</Alert>;
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="pf-h" data-busy="pledging" className="fixed inset-0 z-40 bg-surface overflow-y-auto">
+    <div role="dialog" aria-modal="true" aria-labelledby="pf-h" data-busy={done ? undefined : 'pledging'} className="fixed inset-0 z-40 bg-surface overflow-y-auto">
       <Confetti fire={!!done && event.confetti} />
       <div className="mx-auto max-w-md px-4 py-4">
         <div className="flex items-center justify-between">

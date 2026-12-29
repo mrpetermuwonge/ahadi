@@ -1,3 +1,13 @@
+import fs from 'node:fs';
+
+// The version people see comes from the version list; the build id changes with every deployment, so an open app can
+// tell that a newer one is out. Both are fixed at build time.
+const history = JSON.parse(fs.readFileSync(new URL('./versioning/history.json', import.meta.url), 'utf8'));
+const appVersion = history.at(-1).version;
+// Kept in the environment so that every process of one build agrees on it.
+process.env.AHADI_BUILD_ID ??= (process.env.WORKERS_CI_COMMIT_SHA || '').slice(0, 10) || Date.now().toString(36);
+const buildId = process.env.AHADI_BUILD_ID;
+
 // Set on Cloudflare's build servers.
 const forWorkers = process.env.WORKERS_CI === '1';
 const isProd = process.env.NODE_ENV === 'production';
@@ -30,6 +40,7 @@ const csp = [
 const nextConfig = {
   // The browser tests run a second copy of the app with its own build folder (see scripts/e2e.mjs).
   distDir: process.env.NEXT_DIST_DIR || '.next',
+  env: { NEXT_PUBLIC_APP_VERSION: appVersion, NEXT_PUBLIC_BUILD_ID: buildId },
   reactStrictMode: true,
   poweredByHeader: false,
   // These run only on the server and must not be bundled.

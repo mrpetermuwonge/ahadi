@@ -3,6 +3,7 @@ import { getT } from '@/i18n/server';
 import { formatPhone } from '@/lib/phone';
 import { manualMode } from '@/lib/mode';
 import { AddPhone } from '@/components/AddPhone';
+import { InstallLink } from '@/components/InstallLink';
 import { NameForm } from './NameForm';
 import { DetailsForm } from './DetailsForm';
 
@@ -26,6 +27,7 @@ export default async function AccountPage() {
         {user.email && <p><span className="text-muted text-sm block">{t('acct.email')}</span><span className="font-semibold">{user.email}</span></p>}
         {manual && <p className="text-sm text-muted">{t('acct.emailLost')}</p>}
       </section>
+      <InstallLink className="btn-outline w-full" />
     </div>
   );
 }

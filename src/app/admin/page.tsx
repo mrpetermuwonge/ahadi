@@ -176,7 +176,7 @@ function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: 
     <div className="card p-4">
       <p className="text-xs text-muted">{label}</p>
       <p className={`text-xl font-extrabold mt-1 ${c}`}>{value}</p>
-      {sub && <p className="text-xs text-muted mt-0.5">{sub}</p>}
+      {sub && <p className="text-xs text-muted mt-0.5 [overflow-wrap:anywhere]">{sub}</p>}
     </div>
   );
 }
@@ -838,7 +838,7 @@ async function SystemTab({ perms, failed, fullPhones }: { perms: Perms; failed: 
         <h2 className="font-bold">{t('sy.title')}</h2>
         <p className="text-sm mt-1">{t('sy.emails', { n: await emailsSentToday(db), max: emailDailyLimit() })}</p>
         <ul className="mt-2 grid sm:grid-cols-2 gap-1 text-sm">
-          {setup.map((x) => <li key={x.label} className={x.ok ? 'text-ok' : 'text-warn font-semibold'}>{x.ok ? '✓' : '!'} {x.label}</li>)}
+          {setup.map((x) => <li key={x.label} className={x.ok ? 'text-ok' : 'text-warn font-semibold'}>{x.ok ? '✓' : '✗'} {x.label}{x.ok ? '' : ` (${t('sy.notYet')})`}</li>)}
         </ul>
       </section>
       <section className="card p-5 space-y-2">
@@ -1034,9 +1034,9 @@ async function AccountTab({ perms, userId, me }: { perms: Perms; userId: string;
       <section className="card p-5">
         <h3 className="font-bold">{t('ac.activity')}</h3>
         {d.activity.length === 0 ? <p className="text-muted text-sm mt-1">{t('adm.none')}</p> : (
-          <table className="w-full text-xs mt-2"><tbody>{d.activity.map((a, i) => (
+          <div className="overflow-x-auto"><table className="w-full text-xs mt-2"><tbody>{d.activity.map((a, i) => (
             <tr key={i} className="border-t border-line"><td className="py-1 pr-3 whitespace-nowrap">{new Date(a.created_at).toISOString().slice(0, 16).replace('T', ' ')}</td><td className="pr-3 font-semibold">{a.action}</td><td>{a.entity_type}:{a.entity_id}</td></tr>
-          ))}</tbody></table>
+          ))}</tbody></table></div>
         )}
       </section>
     </div>

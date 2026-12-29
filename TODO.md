@@ -5,7 +5,7 @@ These items were left for later on purpose (15 Nov 2026; items 6–7 added 17 No
 ## 1. Switch off on-screen codes
 - [ ] In `.env.local` (and on the live server) set `OTP_SHOW_ON_SCREEN=false`.
 - Why: in test mode the login and pledge codes appear on the screen and code limits are switched off. Anyone could log in to any number.
-- Do this only **after** WhatsApp (item 4) works, or nobody will receive codes.
+- Do this only **after** login emails work (Resend, see `docs/cloudflare.md`), or nobody will receive codes.
 
 ## 2. Set the real web address
 - [ ] Set `APP_URL` to the live address, e.g. `APP_URL=https://ahadi.ug`.
@@ -35,11 +35,11 @@ These items were left for later on purpose (15 Nov 2026; items 6–7 added 17 No
 - [ ] **Error alerts:** create an incoming webhook in Slack, Teams, Discord or Google Chat and put its URL in `ALERT_WEBHOOK_URL`.
 - [ ] **Uptime monitor:** sign up for a free monitor (e.g. UptimeRobot or Better Stack) and point it at `{APP_URL}/api/health` every 1–5 minutes.
 - [ ] **Off-site backups:** the app backs itself up every night to `.data/backups` (keeps 14). Copy that folder to Google Drive / OneDrive automatically. Restore with `npm run db:restore -- <file>` (see `scripts/restore-backup.ts`). With a hosted database (item 5), turn on the provider's daily backups instead.
-- [ ] **Several servers?** The speed limits are counted per server. If you run more than one server, move them to a shared store (e.g. Redis).
+- [ ] **Several servers?** Login codes, pledges and link requests are limited in the database, so they hold everywhere. The general per-minute limits are counted per server only.
 - [ ] **Behind a proxy or load balancer:** make sure it sets `X-Forwarded-For`, and that the app is not reachable directly (otherwise people can fake their IP for the speed limits).
 
 ## 6b. Replace the demo staff
-- [ ] Add real staff numbers in Admin → Team (at least two Super admins), then remove the demo numbers 0700 000 001–005 and take `0700000001` out of `ADMIN_PHONES`.
+- [ ] Add real staff by email in Admin → Team, at least two super admins. (The hosted database has no demo staff.) With only one, nobody can check the owner's own withdrawal number or change the owner's email.
 
 ## 6c. Replace the demo partners
 - [ ] In Admin → Partners, delete the 8 demo partners (made-up names) and add real partners with their permission and logos.

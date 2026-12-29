@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { useT } from '@/components/I18n';
+import { reloadForOldFiles } from '@/components/appShell';
 import { Logo } from '@/components/Brand';
 import { BackLink } from '@/components/BackLink';
 
@@ -10,6 +11,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
   const { t } = useT();
   useEffect(() => {
     console.error(error);
+    reloadForOldFiles(error); // a new version was deployed while this page was open: get it, once
   }, [error]);
   return (
     <div className="mx-auto max-w-md px-4 py-10 text-center">
