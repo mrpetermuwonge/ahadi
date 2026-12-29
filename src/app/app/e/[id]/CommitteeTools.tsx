@@ -1,7 +1,7 @@
 'use client';
 import { useState, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { useT } from '@/components/I18n';
+import { useAppConfig, useT } from '@/components/I18n';
 import { Alert } from '@/components/Ui';
 import { apiSend, digits, fmtMoney, withCommas } from '@/components/client-utils';
 import { compressImage, uploadFile } from '@/components/upload';
@@ -158,6 +158,7 @@ export function RecordPledges({ eventId, currency, canRecordCash }: { eventId: s
 /** "Remind everyone who still owes": one message to each pledger with a balance (at most once a day). */
 export function RemindOwing({ eventId, currency, count, total, lastAt, nextAt }: { eventId: string; currency: string; count: number; total: number; lastAt: string | null; nextAt: string | null }) {
   const { t } = useT();
+  const { manual } = useAppConfig();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
@@ -171,9 +172,13 @@ export function RemindOwing({ eventId, currency, count, total, lastAt, nextAt }:
       <button type="button" className="btn-accent mt-3" disabled={busy || count === 0 || !!nextAt} onClick={async () => {
         if (!window.confirm(t('nd.confirm', { n: count }))) return;
         setBusy(true); setMsg(null);
-        const r = await apiSend<{ owing: number; sent: number; noCredits?: number }>(`/api/events/${eventId}/remind-owing`, {});
+        const r = await apiSend<{ owing: number; sent: number; queued: number; noCredits?: number }>(`/api/events/${eventId}/remind-owing`, {});
         setBusy(false);
         if (!r.ok) return setMsg({ kind: 'bad', text: t(`err.${r.error}` as any) });
+        if (manual) {
+          setMsg({ kind: 'ok', text: t('nd.queued', { n: r.data.queued }) });
+          return startTransition(() => router.refresh());
+        }
         setMsg(r.data.noCredits
           ? { kind: 'info', text: `${t('nd.sent', { n: r.data.sent })} ${t('cr.noCredits', { n: r.data.noCredits })}` }
           : { kind: 'ok', text: t('nd.sent', { n: r.data.sent }) });
@@ -190,6 +195,7 @@ export function UpdatesPanel({ eventId, updates, canPost, staffHide = false }: {
   updates: { id: string; body: string; image_file_id: string | null; notified: number; created_at: string; hidden_at: string | null }[];
 }) {
   const { t } = useT();
+  const { manual } = useAppConfig();
   const router = useRouter();
   const [body, setBody] = useState('');
   const [image, setImage] = useState<string | null>(null);
@@ -216,14 +222,14 @@ export function UpdatesPanel({ eventId, updates, canPost, staffHide = false }: {
                 if (!up.ok) setMsg({ kind: 'bad', text: t(`err.${up.error}` as any) }); else setImage(up.id);
               }} />
             </label>
-            <label className="flex items-center gap-2 text-sm cursor-pointer">
+            {!manual && <label className="flex items-center gap-2 text-sm cursor-pointer">
               <input type="checkbox" className="w-5 h-5" checked={notifyAll} onChange={(e) => setNotifyAll(e.target.checked)} />{t('up.notify')}
-            </label>
+            </label>}
           </div>
           {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
           <button type="button" className="btn-primary" disabled={busy || body.trim().length < 3} onClick={async () => {
             setBusy(true); setMsg(null);
-            const r = await apiSend<{ notified: number; notifySkipped: boolean; noCredits?: number }>(`/api/events/${eventId}/post-update`, { body, imageFileId: image, notifyPledgers: notifyAll });
+            const r = await apiSend<{ notified: number; notifySkipped: boolean; noCredits?: number }>(`/api/events/${eventId}/post-update`, { body, imageFileId: image, notifyPledgers: notifyAll && !manual });
             setBusy(false);
             if (!r.ok) return setMsg({ kind: 'bad', text: t(`err.${r.error}` as any) });
             setMsg(r.data.notifySkipped ? { kind: 'info', text: t('up.postedNoNotify') }

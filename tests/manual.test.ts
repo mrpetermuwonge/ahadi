@@ -410,7 +410,7 @@ describe('the to-do list', () => {
     const o = await mkUser(`o${newId('x')}@example.com`, { name: 'Olive' });
     const e = await mkEvent(o);
     const p = await pledge(e.id, phone, 50000);
-    await db.query(`UPDATE message_tasks SET status='sent' WHERE pledge_id=$1`, [p.id]);
+    await db.query(`UPDATE message_tasks SET status='sent', done_at=now() - interval '1 day' WHERE pledge_id=$1`, [p.id]);
     return { o, e, p, at: zonedTime(addDays(p.due_date, 1), 12) };
   }
 

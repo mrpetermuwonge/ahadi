@@ -2,7 +2,8 @@
 import Link from 'next/link';
 import { useState, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { useT } from '@/components/I18n';
+import { useAppConfig, useT } from '@/components/I18n';
+import { SaveMyLink } from '@/components/SaveMyLink';
 import { Alert } from '@/components/Ui';
 import { apiSend, digits, fmtMoney, newIdempotencyKey, useDraft, withCommas } from '@/components/client-utils';
 import { PayOptions, computeQuote, detectNetwork, type PayChoice } from '@/components/PayOptions';
@@ -17,10 +18,15 @@ interface Data {
   noun: string;
   /** Pledges the committee recorded for this person (at a meeting or from a list). */
   recorded: 'pending' | 'confirmed' | 'disputed' | null;
+  /** The number is not confirmed yet: only the link the organizer sends to it can do that. */
+  waiting: boolean;
+  /** Saved under "My pledges" on this phone. */
+  saved: boolean;
 }
 
 export function MyPledge({ token, data, fee, tips }: { token: string; data: Data; fee: { percent: number; min: number }; tips: number[] }) {
   const { t } = useT();
+  const { manual } = useAppConfig();
   const router = useRouter();
   const [msg, setMsg] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,7 +34,7 @@ export function MyPledge({ token, data, fee, tips }: { token: string; data: Data
   const [payAmount, setPayAmount] = useState(String(Math.max(0, data.balance)));
   const [newAmount, setNewAmount] = useState(String(data.pledged));
   const [pay, setPay, clearPay] = useDraft<PayChoice & { key: string }>(`ahadi:my:${token}`, {
-    method: detectNetwork(data.phone) ?? 'mtn', payPhone: data.phone.replace(/^\+256/, '0'), coverFee: true, tip: 0, key: '',
+    method: detectNetwork(data.phone) ?? 'mtn', payPhone: data.phone.includes('*') ? '' : data.phone.replace(/^\+256/, '0'), coverFee: true, tip: 0, key: '',
   });
   const amt = Number(digits(payAmount)) || 0;
   const q = computeQuote(amt, fee, pay);
@@ -77,7 +83,8 @@ export function MyPledge({ token, data, fee, tips }: { token: string; data: Data
           <div><dt className="text-xs text-muted">{t('my.paid')}</dt><dd className="font-bold text-ok">{fmtMoney(data.paid, data.currency)}</dd></div>
           <div><dt className="text-xs text-muted">{t('my.balance')}</dt><dd className="font-bold">{fmtMoney(Math.max(0, data.balance), data.currency)}</dd></div>
         </dl>
-        {data.recorded === 'pending' && (
+        {data.waiting && <div className="mt-4"><Alert kind="info">{t('pm.waiting')}</Alert></div>}
+        {!manual && data.recorded === 'pending' && (
           <div className="mt-4 rounded-xl border-2 border-accent/60 bg-accent-soft/50 p-4">
             <p className="font-semibold">{t('rp.confirmTitle')}</p>
             <p className="text-sm text-muted mt-1">{givenToCommittee > 0 ? t('rp.confirmTextPaid', { paid: fmtMoney(givenToCommittee, data.currency) }) : t('rp.confirmText')}</p>
@@ -135,6 +142,13 @@ export function MyPledge({ token, data, fee, tips }: { token: string; data: Data
         )}
       </section>
 
+      {manual && data.recorded !== 'disputed' && (
+        <section className="card p-6">
+          <h2 className="font-bold mb-3">{t('pm.keepLink')}</h2>
+          <SaveMyLink token={token} phone="" eventTitle={data.title} saved={data.saved} />
+        </section>
+      )}
+
       <section className="card p-6">
         <h2 className="font-bold">{t('my.payments')}</h2>
         {data.offline.length > 0 && (
@@ -169,11 +183,15 @@ export function MyPledge({ token, data, fee, tips }: { token: string; data: Data
 
       <section className="card p-6 space-y-3">
         <h2 className="font-bold">{t('my.privacy')}</h2>
+        {manual ? (
+          <p className="text-sm text-muted">{t('pm.privacy')} <Link className="text-brand font-semibold underline" href="/help?topic=pledge#contact">{t('hp.needHelp')}</Link></p>
+        ) : (<>
         <a className="btn-outline w-full" href={`/api/p/${token}/export`}>{t('my.export')}</a>
         <button className="btn-ghost w-full text-bad" disabled={busy}
           onClick={() => { if (window.confirm(t('my.deleteConfirm'))) action('delete', {}, t('my.deleted')); }}>
           {t('my.delete')}
         </button>
+        </>)}
       </section>
 
       <Link href={`/e/${data.slug}`} className="btn-ghost w-full">{data.title}</Link>

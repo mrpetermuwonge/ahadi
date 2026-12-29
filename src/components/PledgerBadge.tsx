@@ -1,4 +1,4 @@
-import { formatPhone, maskPhone } from '@/lib/phone';
+import { maskPhone } from '@/lib/phone';
 
 /**
  * Account badge: initials, name, masked number and which portal you are in ("Organizer" or "Pledger"),
@@ -12,7 +12,7 @@ export function PledgerBadge({ name, phone, label, tag }: { name: string; phone:
     ? shown.split(/\s+/).filter((w) => /^\p{L}/u.test(w)).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('')
     : '';
   return (
-    <div className="flex items-center gap-2 min-w-0" aria-label={`${label}: ${hasName ? shown : formatPhone(phone)}`}>
+    <div className="flex items-center gap-2 min-w-0" aria-label={`${label}: ${shown}`}>
       <div className="text-right min-w-0">
         <p className="text-sm font-bold leading-tight truncate max-w-[160px]">{shown}</p>
         <p className="text-[11px] text-muted leading-tight flex items-center justify-end gap-1.5">

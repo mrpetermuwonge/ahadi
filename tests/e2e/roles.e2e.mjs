@@ -4,14 +4,13 @@
  */
 import { chromium } from 'playwright-core';
 
-const ORGANIZER = '0772100200'; // Sarah & John's Wedding (has a treasurer)
-const TREASURER = '0701234567';
-const SUPER = '0700000001';
-const FINANCE = '0700000003'; // seeded demo staff
-const TRUST = '0700000004';
-const PLEDGER = '0751222333';
-const HELPER = '0712555001'; // created during the test
-const SUPPORT = '0712555002'; // created during the test
+const ORGANIZER = 'sarah@example.com'; // Sarah & John's Wedding (has a treasurer)
+const TREASURER = 'treasurer@example.com';
+const SUPER = 'admin@example.com';
+const FINANCE = 'finance@example.com'; // seeded demo staff
+const TRUST = 'trust@example.com';
+const HELPER = 'helper@example.com'; // created during the test
+const SUPPORT = 'newsupport@example.com'; // created during the test
 
 const J = { 'content-type': 'application/json' };
 
@@ -42,12 +41,12 @@ export async function runRoleTests(BASE) {
   const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
 
   /** Log in with the on-screen test code (same API calls the login page makes). */
-  const login = (page, phone) => page.evaluate(async ({ phone, J }) => {
-    const r = await (await fetch('/api/auth/request', { method: 'POST', headers: J, body: JSON.stringify({ kind: 'phone', value: phone }) })).json();
-    const v = await fetch('/api/auth/verify', { method: 'POST', headers: J, body: JSON.stringify({ kind: 'phone', value: phone, code: r.devCode }) });
+  const login = (page, email) => page.evaluate(async ({ email, J }) => {
+    const r = await (await fetch('/api/auth/request', { method: 'POST', headers: J, body: JSON.stringify({ kind: 'email', value: email }) })).json();
+    const v = await fetch('/api/auth/verify', { method: 'POST', headers: J, body: JSON.stringify({ kind: 'email', value: email, code: r.devCode }) });
     return v.status;
-  }, { phone, J }).then((status) => { if (status !== 200) throw new Error(`login as ${phone} refused (${status})`); return status; });
-  /** "Confirm it's you" via the API (fresh code to the account's own phone). */
+  }, { email, J }).then((status) => { if (status !== 200) throw new Error(`login as ${email} refused (${status})`); return status; });
+  /** "Confirm it's you" via the API (fresh code to the account's own email). */
   const stepUp = (page) => page.evaluate(async (J) => {
     const s = await (await fetch('/api/auth/step-up', { method: 'POST', headers: J, body: '{}' })).json();
     return (await fetch('/api/auth/step-up', { method: 'POST', headers: J, body: JSON.stringify({ code: s.devCode }) })).status;
@@ -69,36 +68,113 @@ export async function runRoleTests(BASE) {
     expect(h['x-frame-options'] === 'DENY', 'missing X-Frame-Options');
   });
 
-  await test('pledger: pledges with a WhatsApp code and pays by mobile money', async (page) => {
+  /** Fill the three pledge screens like a person would. Returns the number used. */
+  const pledgeAs = async (page, name, { plan = 'later' } = {}) => {
+    const phone = `0772 9${String(Date.now()).slice(-5)}`;
     await page.goto('/');
     await page.locator('a[href^="/e/sarah"]').first().click();
     await page.getByRole('button', { name: 'Pledge now' }).click();
-    await page.getByLabel('Your name').fill('E2E Guest');
-    await page.getByPlaceholder('0772 123 456').fill(`0772 9${String(Date.now()).slice(-5)}`);
-    await page.getByRole('button', { name: 'Send me a code on WhatsApp' }).click();
-    const code = (await page.locator('text=/Temporary code/').first().innerText()).match(/(\d{6})/)[1];
-    await page.getByLabel('Enter the 6-digit code').fill(code);
-    await page.getByRole('button', { name: 'Verify', exact: true }).click({ timeout: 4000 }).catch(() => {});
-    await page.getByText('Number verified').waitFor({ timeout: 15000 });
-    expect(!(await page.getByText('Welcome back').count()), 'a new number is greeted as returning');
-    await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: '20k' }).click({ timeout: 15000 });
     await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByLabel('Your name').fill(name);
+    await page.getByLabel('WhatsApp number').fill(phone);
+    if (plan === 'now') await page.getByRole('radio', { name: /now/i }).first().check();
+    else await page.locator('#pf-due').fill(new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10));
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByText('Is this your WhatsApp number?').waitFor();
     await page.locator('label', { hasText: 'I agree that Ahadi stores' }).locator('input').check();
+    return phone;
+  };
+
+  await test('pledger: pledges and pays with no account, code or password', async (page) => {
+    await pledgeAs(page, 'E2E Guest', { plan: 'now' });
     await page.getByRole('button', { name: /^Pay UGX/ }).click();
     await page.waitForURL(/\/pay\//);
     await page.getByRole('button', { name: 'Approve', exact: true }).click();
     await page.getByText('Payment received').waitFor({ timeout: 20000 });
   });
 
-  await test('returning pledger: My pledges needs a fresh code and shows the summary', async (page) => {
+  await test('pledger: thank-you screen, saved on this phone, nothing on another phone, double tap makes one pledge', async (page) => {
+    const started = Date.now();
+    await pledgeAs(page, 'Double Tap');
+    const btn = page.locator('form button.btn-accent');
+    await btn.dblclick();
+    await page.getByText('Thank you, Double').waitFor({ timeout: 15000 });
+    expect(Date.now() - started < 60000, 'pledging took over a minute');
+    const wa = await page.getByRole('link', { name: 'Save my link on WhatsApp' }).getAttribute('href');
+    expect(/^https:\/\/wa\.me\/2567729\d{5}\?text=/.test(wa), `whatsapp link: ${wa}`);
     await page.goto('/my');
-    await page.getByPlaceholder('0772 123 456').fill(PLEDGER);
-    await page.getByRole('button', { name: /Send me a code/ }).click();
-    const code = (await page.locator('text=/Temporary code/').first().innerText()).match(/(\d{6})/)[1];
-    await page.getByLabel('Enter the 6-digit code').fill(code);
-    await page.getByRole('button', { name: 'Verify', exact: true }).click({ timeout: 4000 }).catch(() => {});
-    await page.getByText('Welcome back').waitFor({ timeout: 15000 });
+    await page.getByText('Pledges made or confirmed on this phone').waitFor();
+    await page.locator('a[href^="/p/"]').first().waitFor();
+    expect(await page.locator('a[href^="/p/"]').count() === 1, 'double tap made two pledges');
+    await page.locator('a[href^="/p/"]').first().click();
+    await page.getByText('Waiting to be confirmed').waitFor();
+    expect(!/\+?256772|0772 9\d\d/.test(await page.locator('main').innerText()), 'full number on the pledge page');
+    const link = page.url();
+    expect((await page.request.get(link)).headers()['referrer-policy'] === 'no-referrer', 'private link leaks to other sites');
+    // Someone who only has the private link can not confirm, export or delete.
+    const token = link.split('/').pop();
+    for (const a of ['confirm', 'dispute', 'delete']) expect((await post(page, `/api/p/${token}/${a}`, {})) === 403, `${a} allowed from the private link`);
+    expect((await page.request.get(`/api/p/${token}/export`)).status() === 403, 'export allowed from the private link');
+    await page.context().clearCookies();
+    await page.goto('/my');
+    await page.getByText('No pledges are saved on this phone').waitFor();
+    const ask = (phone) => page.evaluate(async ({ phone, J }) => { const r = await fetch('/api/pledger/ask-link', { method: 'POST', headers: J, body: JSON.stringify({ phone }) }); return `${r.status} ${await r.text()}`; }, { phone, J });
+    expect((await ask('0751222333')) === (await ask('0799999999')), 'asking for a link tells known numbers apart');
+  });
+
+  await test('to-do list: organizer sends the welcome, only "Yes, sent" finishes it, the pledger confirms from that link', async (page) => {
+    await pledgeAs(page, 'Confirm Me');
+    await page.locator('form button.btn-accent').click();
+    await page.getByText('Thank you, Confirm').waitFor({ timeout: 15000 });
+    await login(page, ORGANIZER);
+    const id = await eventId(page);
+    await page.goto(`/app/e/${id}/todo`);
+    const card = page.locator('li.card', { hasText: 'Confirm Me' });
+    await card.getByRole('button', { name: 'Open' }).click();
+    const href = await card.getByRole('link', { name: 'Send on WhatsApp' }).getAttribute('href');
+    const text = decodeURIComponent(href.split('?text=')[1]);
+    const confirm = text.match(/\/c\/[a-z0-9]{32}/)[0];
+    await page.context().route('https://wa.me/**', (r) => r.fulfill({ body: 'WhatsApp' }));
+    const [popup] = await Promise.all([page.waitForEvent('popup'), card.getByRole('link', { name: 'Send on WhatsApp' }).click()]);
+    await popup.close();
+    await page.getByText('Did you send it?').waitFor();
+    await page.getByRole('button', { name: 'Not yet' }).click();
+    await card.getByRole('button', { name: 'Open' }).waitFor();
+    await card.getByRole('button', { name: 'Open' }).click();
+    await card.getByRole('button', { name: 'Copy' }).click().catch(() => {});
+    await page.getByText('Did you send it?').waitFor({ timeout: 3000 }).catch(async () => { const [p2] = await Promise.all([page.waitForEvent('popup'), card.getByRole('link', { name: 'Send on WhatsApp' }).click()]); await p2.close(); });
+    await page.getByRole('button', { name: 'Yes, sent' }).click();
+    await card.waitFor({ state: 'detached', timeout: 15000 });
+    // Opening the link (like a WhatsApp preview) confirms nothing; the button does.
+    await page.goto(confirm);
+    await page.goto(confirm);
+    await page.getByRole('button', { name: 'Yes, this is my pledge' }).click();
+    await page.getByText('Your pledge is confirmed').waitFor();
+    await page.getByRole('link', { name: 'Open my pledge' }).click();
+    await page.waitForURL(/\/p\//);
+    expect(!(await page.getByText('Waiting to be confirmed').count()), 'still waiting after confirming');
+  });
+
+  await test('login page: email only; shared phone is logged out on the homepage, own phone is not', async (page) => {
+    expect(!(await page.getByText('Get a code on WhatsApp').count()), 'phone login still offered');
+    for (const shared of [true, false]) {
+      await page.goto('/login');
+      await page.getByLabel('Email').fill(ORGANIZER);
+      if (shared) await page.getByLabel(/This is a shared phone/).check();
+      await page.getByRole('button', { name: 'Send code' }).click();
+      const code = (await page.locator('text=/Test code/').first().innerText()).match(/(\d{6})/)[1];
+      if (shared) await page.reload(); // like coming back from the email app
+      await page.getByLabel('Enter the 6-digit code').fill(code);
+      await page.locator('form button.btn-primary').click();
+      await page.waitForURL(/\/app/);
+      const cookie = (await page.context().cookies()).find((c) => c.name === 'ahadi_session');
+      expect(shared ? cookie.expires === -1 : cookie.expires > Date.now() / 1000 + 86400 * 25, `cookie lifetime (shared: ${shared})`);
+      await page.goto('/');
+      await page.waitForTimeout(1200);
+      await page.goto('/app');
+      await page.waitForURL(shared ? /\/login/ : /\/app$/);
+    }
   });
 
   await test('organizer: all tabs, exports; no cash form because the event has a treasurer', async (page) => {
@@ -115,12 +191,29 @@ export async function runRoleTests(BASE) {
     expect((await post(page, `/api/events/${id}/request-payout`, { accountId: 'x', amount: 1000 })) === 401, 'withdrawal without fresh code');
   });
 
-  await test('organizer adds a helper (needs a fresh code)', async (page) => {
+  await test('organizer invites a helper: link, own email, approval with a fresh code', async (page) => {
     await login(page, ORGANIZER);
     const id = await eventId(page);
     expect((await post(page, `/api/events/${id}/add-member`, { phone: HELPER, role: 'viewer' })) === 401, 'no step-up asked');
-    expect((await stepUp(page)) === 200, 'step-up failed');
-    expect((await post(page, `/api/events/${id}/add-member`, { phone: HELPER, role: 'viewer' })) === 200, 'add helper failed');
+    // A typed number is never enough: people are invited with a link, and get in only after approval.
+    const invite = await page.evaluate(async ({ id, J }) => (await (await fetch(`/api/events/${id}/invite-create`, { method: 'POST', headers: J, body: JSON.stringify({ name: 'Helper', role: 'viewer' }) })).json()), { id, J });
+    const path = new URL(invite.link).pathname;
+    await login(page, HELPER);
+    await page.goto(path);
+    await page.getByRole('button', { name: 'Join' }).click();
+    await page.getByText('The organizer must approve you now').waitFor();
+    for (const p of ['', '/todo', '/committee', '/payouts', '/ledger']) {
+      const html = await (await page.request.get(`/app/e/${id}${p}`)).text();
+      expect(!/David Kato|Kwanjula|Your role|treasurer@example/.test(html), `event visible before approval: ${p}`);
+    }
+    expect((await page.request.get(`/api/events/${id}/export?format=csv`)).status() === 403, 'export before approval');
+    expect((await post(page, `/api/events/${id}/todo-open`, { id: 'x' })) === 403, 'to-do before approval');
+    await login(page, ORGANIZER);
+    expect((await post(page, `/api/events/${id}/invite-approve`, { inviteId: invite.id })) === 401, 'approve without a fresh code');
+    await stepUp(page);
+    await page.goto(`/app/e/${id}/committee`);
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await page.getByRole('button', { name: 'Approve' }).waitFor({ state: 'detached' });
   });
 
   await test('treasurer: money tabs only; settings refused; can record cash', async (page) => {
@@ -141,7 +234,7 @@ export async function runRoleTests(BASE) {
     const id = await eventId(page);
     await page.goto(`/app/e/${id}`);
     const t = await tabs(page);
-    expect(!t.includes('Ledger') && !t.includes('Withdraw') && !t.includes('Settings'), `tabs: ${t}`);
+    expect(!t.includes('Ledger') && t.some((x) => x.startsWith('To do')) && !t.includes('Withdraw') && !t.includes('Settings'), `tabs: ${t}`);
     expect(await page.locator('a[href*="/export?"]').count() === 0, 'exports visible');
     const r = await page.request.get(`/api/events/${id}/export?format=csv`);
     expect(r.status() === 403, `export status ${r.status()}`);
@@ -177,7 +270,7 @@ export async function runRoleTests(BASE) {
     await page.goto('/admin?tab=events');
     expect(await page.getByRole('button', { name: 'Freeze' }).count() === 0, 'finance can freeze');
     expect((await post(page, '/api/admin/freeze', { eventId: 'x', frozen: true })) === 403, 'freeze not refused');
-    expect((await post(page, '/api/admin/team-set', { phone: '0700000099', role: 'super' })) === 403, 'team not refused');
+    expect((await post(page, '/api/admin/team-set', { phone: 'x@example.com', role: 'super' })) === 403, 'team not refused');
     expect((await post(page, '/api/admin/refund', { paymentId: 'x', note: 'x' })) === 401, 'refund without fresh code');
     expect((await page.request.get('/api/admin/analytics?days=30')).status() === 200, 'export refused');
   });
@@ -238,13 +331,13 @@ export async function runRoleTests(BASE) {
     await page.getByLabel('Your name').fill('Meeting Guest');
     await page.getByLabel('Your phone number').fill('0772 777 001');
     await page.getByLabel('How much?').fill('75000');
-    await page.getByRole('button', { name: 'Add pledge and notify' }).click();
-    await page.getByText('was added and asked to confirm').waitFor();
+    await page.getByRole('button', { name: 'Add pledge', exact: true }).click();
+    await page.getByText('was added. The message to confirm').waitFor();
     await page.getByRole('button', { name: 'Upload a list (Excel/CSV)' }).click();
     await page.locator('input[type=file][accept=".xlsx,.csv"]').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from(['Name,Phone,Amount', 'List One,0772777002,20000', 'List Two,0772777003,30000', ''].join('\n')) });
     await page.getByRole('button', { name: 'Check the file' }).click();
     await page.getByText('2 pledges found').waitFor();
-    await page.getByRole('button', { name: 'Add 2 pledges and notify' }).click();
+    await page.getByRole('button', { name: 'Add 2 pledges' }).click();
     await page.getByText('2 added.').waitFor();
     await page.reload();
     await page.getByText('Recorded by committee').first().waitFor();
@@ -278,7 +371,7 @@ export async function runRoleTests(BASE) {
     await page.getByRole('radio', { name: 'Paid part' }).click();
     await page.getByLabel('Amount already paid').fill('15000');
     await page.getByLabel('Paid to the committee by').selectOption('cash');
-    await page.getByRole('button', { name: 'Add pledge and notify' }).click();
+    await page.getByRole('button', { name: 'Add pledge', exact: true }).click();
     await page.getByText('received by the committee').waitFor();
     await page.reload();
     await page.getByText('Held by the committee').waitFor();

@@ -7,7 +7,7 @@ import { PayOptions, computeQuote, detectNetwork, type PayChoice } from '@/compo
 import { OrganizerLink, PledgeSummary, VerifyPanel, samePhone, usePledgerMe, type Me } from '@/components/PledgerAccess';
 import { tidyPhone } from '@/lib/phone';
 
-interface Props {
+export interface PledgeFlowProps {
   event: { id: string; title: string; currency: string; noun: 'pledge' | 'contribution' | 'support'; confetti: boolean };
   quickAmounts: number[];
   fee: { percent: number; min: number };
@@ -31,7 +31,7 @@ interface Draft {
 const today = () => new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10); // Africa/Kampala (UTC+3)
 
 /** Pledge flow: 1) who 2) how much 3) confirm + pay. Typed data is saved on the phone at every keystroke. */
-export function PledgeFlow({ event, quickAmounts, fee, tips }: Props) {
+export function PledgeFlow({ event, quickAmounts, fee, tips }: PledgeFlowProps) {
   const { t, locale } = useT();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(1);

@@ -1,24 +1,30 @@
 import { requireUser } from '@/lib/web';
 import { getT } from '@/i18n/server';
 import { formatPhone } from '@/lib/phone';
+import { manualMode } from '@/lib/mode';
+import { AddPhone } from '@/components/AddPhone';
 import { NameForm } from './NameForm';
+import { DetailsForm } from './DetailsForm';
 
 export const metadata = { title: 'My account' };
 
-/** The organizer's own details: name (editable) and how they log in (phone / email, read-only). */
+/** The organizer's own details (editable) and how they log in (read-only). */
 export default async function AccountPage() {
   const user = await requireUser('/app/account');
   const { t } = (await getT());
+  const manual = manualMode();
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">{t('acct.title')}</h1>
       <section className="card p-5">
-        <NameForm initial={user.name ?? ''} />
+        {manual ? <DetailsForm name={user.name ?? ''} phone={(user.contact_phone ?? '').replace(/^\+256/, '0')} summary={!!user.email_summary} /> : <NameForm initial={user.name ?? ''} />}
       </section>
+      {!manual && !user.phone && <AddPhone />}
       <section className="card p-5 space-y-2">
         <h2 className="font-bold">{t('acct.login')}</h2>
-        {user.phone && <p><span className="text-muted text-sm block">{t('acct.phone')}</span><span className="font-semibold">{formatPhone(user.phone)}</span></p>}
+        {!manual && user.phone && <p><span className="text-muted text-sm block">{t('acct.phone')}</span><span className="font-semibold">{formatPhone(user.phone)}</span></p>}
         {user.email && <p><span className="text-muted text-sm block">{t('acct.email')}</span><span className="font-semibold">{user.email}</span></p>}
+        {manual && <p className="text-sm text-muted">{t('acct.emailLost')}</p>}
       </section>
     </div>
   );

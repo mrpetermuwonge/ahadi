@@ -1,5 +1,8 @@
 import { getDb } from '@/lib/db';
-import { dailyActivity, pledgeRows } from '@/lib/services/events';
+import Link from 'next/link';
+import { manualMode } from '@/lib/mode';
+import { sentHistory, todoCount } from '@/lib/services/messageTasks';
+import { dailyActivity, pledgeRows, waitingTotals } from '@/lib/services/events';
 import { pageAccess } from '@/lib/pageAccess';
 import { eventTotals } from '@/lib/ledger';
 import { requireUser } from '@/lib/web';
@@ -35,16 +38,29 @@ export default async function EventDashboard(__ctx: { params: Promise<{ id: stri
   const contacts = perms['pledges.contacts'];
   const owing = perms['pledgers.remind'] ? await owingSummary(db, e.id) : null;
   const updates = await listUpdates(db, e.id, true);
+  const manual = manualMode();
+  const waiting = await waitingTotals(db, e.id);
+  const todo = manual ? await todoCount(db, e.id, user.id, role) : 0;
+  const history = manual ? await sentHistory(db, e.id) : new Map();
 
   return (
     <div className="space-y-4">
+      {todo > 0 && (
+        <Link href={`/app/e/${e.id}/todo`} className="card tap p-4 flex items-center justify-between gap-3 border-2 border-accent bg-accent-soft">
+          <span><span className="block font-bold text-lg">{t('todo.count', { n: todo })}</span><span className="block text-sm">{t('todo.cardHint')}</span></span>
+          <span className="btn-primary shrink-0 min-h-[44px] px-4">{t('todo.go')}</span>
+        </Link>
+      )}
       <section className="card p-5 grid sm:grid-cols-[auto,1fr] gap-6 items-center">
         <div className="mx-auto">
           <ProgressRing collected={totals.collected} pledged={totals.pledged} target={target}
             label={<><span className="text-3xl font-extrabold">{percent(totals.collected, target ?? totals.pledged)}%</span><span className="text-xs text-muted">{t('dash.collected')}</span></>} />
         </div>
         <dl className="grid grid-cols-2 gap-4">
-          <Stat label={t('dash.pledged')} value={formatMoney(totals.pledged, cur)} />
+          {waiting.count > 0 ? (<>
+            <Stat label={t('dash.confirmed')} value={formatMoney(totals.pledged - waiting.pledged, cur)} />
+            <Stat label={t('dash.waiting', { n: waiting.count })} value={formatMoney(waiting.pledged, cur)} />
+          </>) : <Stat label={t('dash.pledged')} value={formatMoney(totals.pledged, cur)} />}
           <Stat label={t('dash.collected')} value={formatMoney(totals.collected, cur)} strong />
           <Stat label={t('dash.outstanding')} value={formatMoney(totals.outstanding, cur)} />
           <Stat label={target ? t('dash.target') : t('dash.offline')} value={formatMoney(target ?? totals.collectedOffline, cur)} />
@@ -144,7 +160,8 @@ export default async function EventDashboard(__ctx: { params: Promise<{ id: stri
         eventId={e.id}
         currency={cur}
         canAdjust={perms['pledges.adjust']}
-        rows={rows.map((r) => ({ ...r, phone: contacts ? r.phone : '', phoneMasked: contacts ? r.phone : maskPhone(r.phone) }))}
+        canHandle={manual && perms['pledges.record']}
+        rows={rows.map((r) => ({ ...r, history: history.get(r.id) ?? [], phone: contacts ? r.phone : '', phoneMasked: contacts ? r.phone : maskPhone(r.phone) }))}
       />
     </div>
   );

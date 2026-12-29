@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import { manualMode } from '@/lib/mode';
 import { isLocale, makeT, type Locale } from './index';
 
 export async function getLocale(): Promise<Locale> {
@@ -8,5 +9,5 @@ export async function getLocale(): Promise<Locale> {
 
 export async function getT() {
   const locale = await getLocale();
-  return { t: makeT(locale), locale };
+  return { t: makeT(locale, manualMode()), locale };
 }

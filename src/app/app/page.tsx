@@ -10,6 +10,9 @@ import { FolderTabs, type FolderColor, type FolderTab } from '@/components/Folde
 import { TypeIcon } from '@/components/Brand';
 import type { Key } from '@/i18n';
 import { NameForm } from './account/NameForm';
+import { DetailsForm } from './account/DetailsForm';
+import { manualMode } from '@/lib/mode';
+import { todoCount } from '@/lib/services/messageTasks';
 
 export const metadata = { title: 'My events' };
 
@@ -32,7 +35,9 @@ export default async function MyEventsPage({ searchParams: __sp }: { searchParam
   const searchParams = await __sp;
   const user = await requireUser('/app');
   const { t } = (await getT());
-  const all = await myEvents(await getDb(), user.id);
+  const db = await getDb();
+  const all = await myEvents(db, user.id);
+  const todo = new Map(manualMode() ? await Promise.all(all.filter((e) => e.status === 'active').map(async (e) => [e.id, await todoCount(db, e.id, user.id, e.role)] as const)) : []);
   const tab = TABS.some((x) => x.id === searchParams.tab) ? searchParams.tab! : 'all';
   const events = tab === 'all' ? all : all.filter((e) => tabOf(e) === tab);
   const tabs: FolderTab[] = TABS.map((x) => ({
@@ -47,7 +52,14 @@ export default async function MyEventsPage({ searchParams: __sp }: { searchParam
         <h1 className="text-2xl font-bold">{t('dash.myEvents')}</h1>
         <Link href="/app/new" className="btn-primary min-h-[44px]">+ {t('nav.new')}</Link>
       </div>
-      {!user.name && (
+      {manualMode() && (!user.name || !user.contact_phone) && (
+        // First login: who are you, and how can people reach you? Asked once, never used to log in.
+        <section className="card p-5 mt-4 border-2 border-accent/50">
+          <p className="font-semibold mb-3">{t('acct.welcomeTitle')}</p>
+          <DetailsForm name={user.name ?? ''} phone={(user.contact_phone ?? '').replace(/^\+256/, '0')} />
+        </section>
+      )}
+      {!manualMode() && !user.name && (
         // A name makes pledge cards and the badge trustworthy ("Organised by Peter M."), so ask once, gently.
         <section className="card p-5 mt-4 border-2 border-accent/50">
           <p className="font-semibold">{t('acct.nudgeTitle')}</p>
@@ -76,6 +88,7 @@ export default async function MyEventsPage({ searchParams: __sp }: { searchParam
                   <span className="w-12 h-12 shrink-0 rounded-xl bg-brand-soft text-brand flex items-center justify-center"><TypeIcon type={e.type} /></span>
                   <span className="flex-1 min-w-0">
                     <span className="block font-bold truncate">{e.title}</span>
+                    {!!todo.get(e.id) && <span className="chip bg-accent text-ink text-xs">{t('todo.count', { n: todo.get(e.id)! })}</span>}
                     <span className="block text-sm text-muted">{t(`type.${e.type}` as Key)}{e.event_date ? ` · ${formatDate(e.event_date)}` : ''} · {t(`role.${e.role}` as Key)}</span>
                     <span className="mt-2 block h-2 rounded-full bg-line overflow-hidden"><span className="block h-full bg-brand rounded-full" style={{ width: `${pct}%` }} /></span>
                     <span className="mt-1 block text-sm"><b>{formatMoney(e.totals.collected, e.currency)}</b> <span className="text-muted">{t('dash.collected').toLowerCase()} · {t('dash.pledgers', { n: e.totals.pledgeCount })}</span></span>

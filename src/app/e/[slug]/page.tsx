@@ -13,6 +13,8 @@ import { COUNTRIES } from '@/lib/countries';
 import { Logo, TypeIcon } from '@/components/Brand';
 import { LangSwitcher, ProgressRing } from '@/components/Ui';
 import { PledgeFlow } from './PledgeFlow';
+import { PledgeFlowManual } from './PledgeFlowManual';
+import { manualMode } from '@/lib/mode';
 import { listUpdates } from '@/lib/services/engagement';
 import { ReportButton } from './ReportButton';
 import type { Key } from '@/i18n';
@@ -53,6 +55,7 @@ export default async function EventPage(__ctx: { params: Promise<{ slug: string 
   const tpl = EVENT_TYPES[e.type as EventType];
   const settings = await getSettings(db);
   const open = e.status === 'active' && !e.frozen;
+  const Flow = manualMode() ? PledgeFlowManual : PledgeFlow;
   const target = e.target_amount ? Number(e.target_amount) : null;
   const pct = percent(totals.collected, target ?? totals.pledged);
   const details = Object.entries(e.details as Record<string, string>).filter(([, v]) => v);
@@ -188,7 +191,7 @@ export default async function EventPage(__ctx: { params: Promise<{ slug: string 
       </main>
 
       {open ? (
-        <PledgeFlow
+        <Flow
           event={{ id: e.id, title: e.title, currency: e.currency, noun: tpl.noun, confetti: tpl.confetti }}
           quickAmounts={COUNTRIES.UG.quickAmounts}
           fee={{ percent: settings.fee_percent, min: settings.fee_min }}

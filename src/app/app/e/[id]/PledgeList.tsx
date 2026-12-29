@@ -3,16 +3,19 @@ import { useMemo, useState, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useT } from '@/components/I18n';
 import { StateChip } from '@/components/Ui';
+import { ActionButton } from './ActionButton';
 import { apiSend, digits, fmtMoney, withCommas } from '@/components/client-utils';
 
 interface Row {
   id: string; name: string; phone: string; phoneMasked: string; anonymous: boolean; amount: number; paid: number; balance: number;
   state: 'paid' | 'partial' | 'unpaid' | 'overdue'; dueDate: string | null;
   recorded?: 'pending' | 'confirmed' | 'disputed' | null;
+  waiting?: boolean; remindersStopped?: boolean;
+  history?: { kind: string; by: string; at: string }[];
 }
 
 /** Pledge list with filters (all / paid / partial / unpaid / overdue) and search by name or phone (any format). */
-export function PledgeList({ eventId, rows, currency, canAdjust }: { eventId: string; rows: Row[]; currency: string; canAdjust: boolean }) {
+export function PledgeList({ eventId, rows, currency, canAdjust, canHandle = false }: { eventId: string; rows: Row[]; currency: string; canAdjust: boolean; canHandle?: boolean }) {
   const { t } = useT();
   const router = useRouter();
   const [filter, setFilter] = useState<'all' | Row['state']>('all');
@@ -71,6 +74,7 @@ export function PledgeList({ eventId, rows, currency, canAdjust }: { eventId: st
                 <div className="min-w-0">
                   <p className="font-semibold truncate">{r.name}{r.anonymous && <span className="text-xs text-muted"> · {t('ev.anonymous')}</span>}</p>
                   <p className="text-sm text-muted">{r.phoneMasked}{r.dueDate ? ` · ${t('dash.due', { date: r.dueDate })}` : ''}</p>
+                  {r.waiting && <span className="chip mt-1 text-[11px] bg-accent/25 text-ink">{t('dash.waitingChip')}</span>}
                   {r.recorded && (
                     <span className={`chip mt-1 text-[11px] ${r.recorded === 'disputed' ? 'bg-bad/15 text-bad' : r.recorded === 'confirmed' ? 'bg-ok/15 text-ok' : 'bg-accent/25 text-ink'}`}>
                       {t(`rp.chip.${r.recorded}` as any)}
@@ -84,6 +88,20 @@ export function PledgeList({ eventId, rows, currency, canAdjust }: { eventId: st
                 </div>
               </div>
               {r.balance < 0 && <p className="text-xs text-warn mt-1">{t('dash.overpaid')}: {fmtMoney(-r.balance, currency)}</p>}
+              {!!r.history?.length && (
+                <p className="text-xs text-muted mt-1">{r.history.slice(0, 3).map((h) => t('dash.sentBy', { what: t(`todo.kind.${h.kind}` as any), who: h.by || '—', d: h.at })).join(' · ')}</p>
+              )}
+              {canHandle && r.recorded !== 'disputed' && (
+                <details className="mt-1">
+                  <summary className="text-sm text-brand font-semibold cursor-pointer min-h-[44px] flex items-center">{t('dash.more')}</summary>
+                  <div className="flex flex-wrap gap-2 pb-1">
+                    {(r.waiting || r.recorded === 'pending') && <ActionButton eventId={eventId} action="confirm-pledge" body={{ pledgeId: r.id }} label={t('dash.know')} confirmText={t('dash.knowConfirm', { name: r.name })} className="btn-outline min-h-[44px] px-3 text-sm" />}
+                    <ActionButton eventId={eventId} action="replace-link" body={{ pledgeId: r.id }} label={t('dash.newLink')} confirmText={t('dash.newLinkConfirm')} className="btn-outline min-h-[44px] px-3 text-sm" />
+                    {r.remindersStopped ? <span className="text-sm text-muted self-center">{t('dash.remindersOff')}</span>
+                      : r.balance > 0 && <ActionButton eventId={eventId} action="stop-reminders" body={{ pledgeId: r.id }} label={t('dash.stopReminders')} confirmText={t('dash.stopConfirm', { name: r.name })} className="btn-outline min-h-[44px] px-3 text-sm" />}
+                  </div>
+                </details>
+              )}
               {canAdjust && r.recorded !== 'disputed' && (editing === r.id ? (
                 <div className="mt-2 flex gap-2 items-center">
                   <label className="sr-only" htmlFor={`na-${r.id}`}>{t('dash.newAmount')}</label>

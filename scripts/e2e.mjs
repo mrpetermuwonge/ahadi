@@ -24,8 +24,11 @@ const env = {
   OTP_SHOW_ON_SCREEN: 'true',
   INTERNAL_CRON: 'false',
   PAYMENT_PROVIDERS: 'mock',
-  ADMIN_PHONES: '+256700000001',
+  ADMIN_EMAILS: 'admin@example.com',
+  PHONE_MESSAGES: 'manual',
   ALERT_WEBHOOK_URL: '',
+  APP_SECRET: 'browser-tests-only',
+  CRON_SECRET: 'browser-tests-only',
 };
 const isWin = process.platform === 'win32';
 const npx = isWin ? 'npx.cmd' : 'npx';

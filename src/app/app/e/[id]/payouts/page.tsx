@@ -9,7 +9,7 @@ import { EVENT_TYPES, type EventType } from '@/lib/eventTypes';
 import { Alert } from '@/components/Ui';
 import { ActionButton } from '../ActionButton';
 import { PayoutForm } from './PayoutForm';
-import { AddPhone } from '@/components/AddPhone';
+import { PayoutNumber } from './PayoutNumber';
 import type { Key } from '@/i18n';
 
 export default async function PayoutsPage(__ctx: { params: Promise<{ id: string }> }) {
@@ -23,7 +23,10 @@ export default async function PayoutsPage(__ctx: { params: Promise<{ id: string 
     `SELECT p.*, a.label, a.phone, a.bank_name, a.account_no FROM payouts p JOIN payout_accounts a ON a.id=p.account_id WHERE p.event_id=$1 ORDER BY p.created_at DESC`,
     [e.id],
   );
-  const accounts = await db.query(`SELECT * FROM payout_accounts WHERE user_id=$1 AND verified=true`, [user.id]);
+  // Only numbers Ahadi staff have checked can be used, and a changed one after 24 hours.
+  const all = perms['payouts.request'] ? await db.query(`SELECT *, usable_from > now() AS waiting FROM payout_accounts WHERE user_id=$1 ORDER BY created_at DESC`, [user.id]) : [];
+  const accounts = all.filter((a) => a.verified && !a.waiting);
+  const numbers = all.filter((a) => a.kind === 'mobile_money' && (a.registered_name || a.verified) && !(a.checked_at && !a.verified && !a.rejected_at));
   const tpl = EVENT_TYPES[e.type as EventType];
   return (
     <div className="space-y-4">
@@ -37,7 +40,13 @@ export default async function PayoutsPage(__ctx: { params: Promise<{ id: string 
         </div>
       </section>
 
-      {perms['payouts.request'] && accounts.length === 0 && <AddPhone />}
+      {perms['payouts.request'] && user.payouts_paused_until && new Date(user.payouts_paused_until) > new Date() && <Alert kind="warn">{t('err.payouts_paused')}</Alert>}
+      {perms['payouts.request'] && (
+        <PayoutNumber eventId={e.id} numbers={numbers.map((a) => ({
+          id: a.id, phone: formatPhone(a.phone), name: a.registered_name,
+          state: a.verified ? (a.waiting ? 'waiting' : 'ok') : a.rejected_at ? 'rejected' : 'checking', note: a.rejected_at ? a.check_note : null,
+        }))} />
+      )}
 
       {perms['payouts.request'] && !e.frozen && totals.available > 0 && accounts.length > 0 && (
         <PayoutForm eventId={e.id} currency={e.currency} max={totals.available}

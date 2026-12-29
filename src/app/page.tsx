@@ -16,10 +16,13 @@ import { getDb } from '@/lib/db';
 import { EVENT_TYPES, isSombre, toneClass } from '@/lib/eventTypes';
 import { formatDate } from '@/lib/time';
 import { ContactNav } from '@/components/ContactNav';
+import { LogoutButton } from './app/LogoutButton';
 
 export default async function Landing() {
   const { t } = (await getT());
-  const user = await currentUser();
+  const account = await currentUser();
+  // "This is a shared phone": coming to the homepage ends that login, so the page is already shown as logged out.
+  const user = account?.session_shared ? null : account;
   // Events whose owners chose to be shown here (and Ahadi approved). Hidden entirely when there are none.
   const db = await getDb();
   const events = await featuredEvents(db);
@@ -56,13 +59,14 @@ export default async function Landing() {
             <h1 className="text-4xl md:text-5xl font-extrabold leading-tight tracking-tight">{t('landing.hero')}</h1>
             <p className="mt-4 text-lg text-muted">{t('landing.sub')}</p>
             <div className="mt-6 flex flex-col sm:flex-row gap-3">
-              <Link href={user ? '/app/new' : '/login?next=/app/new'} className="btn-primary text-lg">{t('landing.cta')}</Link>
+              <Link href={user ? '/app' : '/login?next=/app/new'} className="btn-primary text-lg">{t(user ? 'home.goEvents' : 'landing.cta')}</Link>
               {/* Pledgers' way in, visible on phones too (the header link is hidden on small screens). */}
               <Link href="/my" className="btn-outline text-lg">
                 <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 5h11M9 12h11M9 19h11M4 5h.01M4 12h.01M4 19h.01" /></svg>
                 {t('nav.myPledges')}
               </Link>
             </div>
+            {user && <div className="mt-2"><LogoutButton /></div>}
             <p className="mt-4 text-sm text-muted flex gap-2 items-start">
               <svg aria-hidden className="w-5 h-5 shrink-0 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
               {t('landing.trust')}
@@ -109,7 +113,7 @@ export default async function Landing() {
         </section>
 
         <FeaturedEvents slides={slides} />
-        <EndPledgerSession />
+        <EndPledgerSession sharedLogin={!!account?.session_shared} />
 
         <section className="bg-card border-y border-line/60">
           <div className="mx-auto max-w-5xl px-4 py-10">

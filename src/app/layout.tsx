@@ -4,6 +4,8 @@ import { getLocale } from '@/i18n/server';
 import { I18nProvider } from '@/components/I18n';
 import { OfflineBanner } from '@/components/Ui';
 import { SwRegister } from '@/components/SwRegister';
+import { manualMode } from '@/lib/mode';
+import { turnstileSiteKey } from '@/lib/turnstile';
 import { StepUpDialog } from '@/components/StepUpDialog';
 
 // Every page depends on the request (language cookie, session, live ledger), so never pre-render at build time.
@@ -38,7 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale}>
       <body className="min-h-screen font-sans">
-        <I18nProvider locale={locale}>
+        <I18nProvider locale={locale} config={{ manual: manualMode(), siteKey: turnstileSiteKey(), version: process.env.NEXT_PUBLIC_APP_VERSION ?? '' }}>
           <OfflineBanner />
           {children}
           <SwRegister />

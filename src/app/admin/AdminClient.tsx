@@ -1,7 +1,7 @@
 'use client';
 import { useState, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { useT } from '@/components/I18n';
+import { useAppConfig, useT } from '@/components/I18n';
 import { Alert } from '@/components/Ui';
 import { apiSend } from '@/components/client-utils';
 import { compressImage, uploadFile } from '@/components/upload';
@@ -42,7 +42,7 @@ const SETTING_GROUPS: { key: string; keys: string[] }[] = [
   { key: 'money', keys: ['fee_percent', 'fee_min', 'event_pass_price', 'sms_bundle_size', 'sms_bundle_price'] },
   { key: 'free', keys: ['free_max_active_events', 'free_max_pledges', 'free_sms_per_event'] },
   { key: 'tips', keys: ['tips_enabled', 'tip_suggestions', 'referral_reward_credits'] },
-  { key: 'safety', keys: ['new_event_review_threshold', 'velocity_max_pledges_per_phone_per_hour', 'velocity_max_payments_per_phone_per_10min', 'otp_min_gap_seconds', 'otp_max_per_10min', 'otp_max_per_day', 'mobile_money_timeout_seconds'] },
+  { key: 'safety', keys: ['new_event_review_threshold', 'velocity_max_pledges_per_phone_per_hour', 'velocity_max_payments_per_phone_per_10min', 'pledges_per_ip_per_hour', 'unconfirmed_alert_count', 'otp_min_gap_seconds', 'otp_max_per_10min', 'otp_max_per_day', 'mobile_money_timeout_seconds'] },
   { key: 'messages', keys: ['whatsapp_messages_enabled', 'quiet_hours_start', 'quiet_hours_end'] },
   { key: 'home', keys: ['home_requires_approval', 'home_max_events'] },
 ];
@@ -128,6 +128,7 @@ export function RunJobs() {
 /** Add a staff member, change their admin role, or remove them (super admins only). */
 export function TeamForm() {
   const { t } = useT();
+  const { manual } = useAppConfig();
   const router = useRouter();
   const [phone, setPhone] = useState('');
   const [role, setRole] = useState<'super' | 'finance' | 'trust' | 'support' | 'none'>('support');
@@ -148,8 +149,9 @@ export function TeamForm() {
       <h2 className="font-bold">{t('ax.teamManage')}</h2>
       <p className="text-sm text-muted">{t('ax.teamHint')}</p>
       <div>
-        <label className="label" htmlFor="team-phone">{t('acct.phone')}</label>
-        <input id="team-phone" className="input" inputMode="tel" placeholder="0772 123 456" value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={(e) => setPhone(tidyPhone(e.target.value))} />
+        <label className="label" htmlFor="team-phone">{t(manual ? 'acct.email' : 'acct.phone')}</label>
+        {manual ? <input id="team-phone" type="email" className="input" placeholder="name@gmail.com" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          : <input id="team-phone" className="input" inputMode="tel" placeholder="0772 123 456" value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={(e) => setPhone(tidyPhone(e.target.value))} />}
       </div>
       <div>
         <label className="label" htmlFor="team-role">{t('ax.adminRole')}</label>
@@ -167,6 +169,7 @@ export function TeamForm() {
 /** Account recovery: a new phone number becomes the organizer after Ahadi checked their identity (super admins). */
 export function ReassignOwner({ eventId }: { eventId: string }) {
   const { t } = useT();
+  const { manual } = useAppConfig();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState('');
@@ -177,7 +180,7 @@ export function ReassignOwner({ eventId }: { eventId: string }) {
   return (
     <div className="mt-2 text-left rounded-xl border-2 border-accent/60 bg-accent-soft/40 p-3 space-y-2 min-w-[260px]">
       <p className="text-xs font-semibold">{t('ax.recoverHint')}</p>
-      <input className="input" inputMode="tel" placeholder={t('ax.newOrganizerPhone')} value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={(e) => setPhone(tidyPhone(e.target.value))} aria-label={t('ax.newOrganizerPhone')} />
+      <input className="input" inputMode={manual ? 'email' : 'tel'} placeholder={t('ax.newOrganizerPhone')} value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={(e) => !manual && setPhone(tidyPhone(e.target.value))} aria-label={t('ax.newOrganizerPhone')} />
       <textarea className="input" rows={2} placeholder={t('ax.recoverReason')} value={reason} onChange={(e) => setReason(e.target.value)} aria-label={t('ax.recoverReason')} />
       {error && error !== 'step_up_cancelled' && <p role="alert" className="text-xs text-bad">{t(`err.${error}` as any)}</p>}
       <div className="flex gap-2">
@@ -253,6 +256,8 @@ export function AccountActions({ userId, name, suspended }: { userId: string; na
   const { t } = useT();
   const router = useRouter();
   const [newName, setNewName] = useState(name);
+  const [email, setEmail] = useState('');
+  const [emailReason, setEmailReason] = useState('');
   const [reason, setReason] = useState('');
   const [freeze, setFreeze] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -275,6 +280,14 @@ export function AccountActions({ userId, name, suspended }: { userId: string; na
           <input id="ac-name" className="input" maxLength={60} value={newName} onChange={(e) => setNewName(e.target.value)} />
         </div>
         <button type="button" className="btn-outline" disabled={busy || newName.trim() === name} onClick={() => run('account-rename', { name: newName }, t('ac.renamed'))}>{t('a.save')}</button>
+      </div>
+      <div className="rounded-xl border border-line p-3 space-y-2">
+        <p className="font-semibold">{t('ac.changeEmail')}</p>
+        <p className="text-xs text-muted">{t('ac.changeEmailHint')}</p>
+        <input className="input" type="email" placeholder="name@gmail.com" aria-label={t('ac.newEmail')} value={email} onChange={(e) => setEmail(e.target.value)} />
+        <textarea className="input" rows={2} placeholder={t('ac.changeEmailReason')} aria-label={t('ac.changeEmailReason')} value={emailReason} onChange={(e) => setEmailReason(e.target.value)} />
+        <button type="button" className="btn-outline" disabled={busy || !email.includes('@') || emailReason.trim().length < 10}
+          onClick={() => window.confirm(t('ac.changeEmailConfirm', { email })) && run('account-email', { email, reason: emailReason }, t('ac.emailChanged'))}>{t('ac.changeEmail')}</button>
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-outline" disabled={busy} onClick={() => run('account-signout', {}, t('ac.signedOut'))}>{t('ac.signOut')}</button>
@@ -462,5 +475,31 @@ export function SupportReply({ requestId, status }: { requestId: string; status:
           : <button type="button" className="btn-ghost" onClick={() => setStatus({ status: 'open' })}>{t('hp.reopen')}</button>}
       </div>
     </section>
+  );
+}
+
+/** A withdrawal number waiting to be checked: call it, compare the registered name, write what you found. */
+export function NumberCheck({ accountId }: { accountId: string }) {
+  const { t } = useT();
+  const router = useRouter();
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const send = async (ok: boolean) => {
+    setBusy(true); setError(null);
+    const r = await apiSend('/api/admin/payout-number', { accountId, ok, note });
+    setBusy(false);
+    if (!r.ok) return r.error === 'step_up_cancelled' ? undefined : setError(r.error);
+    startTransition(() => router.refresh());
+  };
+  return (
+    <div className="space-y-2 w-full">
+      <textarea className="input" rows={2} placeholder={t('pc.note')} aria-label={t('pc.note')} value={note} onChange={(e) => setNote(e.target.value)} />
+      {error && <p role="alert" className="text-xs text-bad">{t(`err.${error}` as any)}</p>}
+      <div className="flex gap-2">
+        <button className="btn-primary min-h-[44px] px-4 text-sm" disabled={busy || note.trim().length < 5} onClick={() => send(true)}>{t('pc.ok')}</button>
+        <button className="btn-outline min-h-[44px] px-4 text-sm" disabled={busy || note.trim().length < 5} onClick={() => send(false)}>{t('pc.no')}</button>
+      </div>
+    </div>
   );
 }

@@ -7,6 +7,8 @@ import { getT } from '@/i18n/server';
 import { toneClass } from '@/lib/eventTypes';
 import { Alert } from '@/components/Ui';
 import { Tabs } from './Tabs';
+import { manualMode } from '@/lib/mode';
+import { todoCount } from '@/lib/services/messageTasks';
 import type { Key } from '@/i18n';
 
 export default async function EventLayout({ children, params: paramsPromise }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
@@ -17,7 +19,10 @@ export default async function EventLayout({ children, params: paramsPromise }: {
   if (!ctx) notFound();
   const { event: e, role, perms } = ctx;
   const base = `/app/e/${e.id}`;
+  const todo = manualMode() ? await todoCount(await getDb(), e.id, user.id, role) : 0;
   const tabs = [
+    // Hand-sent messages come first, with a counter: that is the organizer's daily work.
+    ...(manualMode() && role !== 'admin' ? [{ href: `${base}/todo`, label: t('todo.title'), badge: todo }] : []),
     { href: base, label: t('nav.home') },
     // Each role sees only the tabs it may use (every page checks again on the server).
     ...(perms['event.share'] ? [{ href: `${base}/share`, label: t('dash.share') }] : []),

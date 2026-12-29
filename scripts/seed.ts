@@ -6,27 +6,30 @@
 import { getDb } from '../src/lib/db';
 import { newId } from '../src/lib/ids';
 import { normalizePhone } from '../src/lib/phone';
-import { createEvent, addMember } from '../src/lib/services/events';
+import { createEvent } from '../src/lib/services/events';
 import { createPledge, recordManualPayment } from '../src/lib/services/pledges';
 import { startPledgePayment, processWebhook } from '../src/lib/services/payments';
 import { signedMockWebhook } from '../src/lib/payments/mock';
 import { addDays, localDate } from '../src/lib/time';
 
-async function user(db: Awaited<ReturnType<typeof getDb>>, phone: string, name: string, admin: boolean | 'super' | 'finance' | 'trust' | 'support' = false) {
+async function user(db: Awaited<ReturnType<typeof getDb>>, phone: string, name: string, email: string, admin: boolean | 'super' | 'finance' | 'trust' | 'support' = false) {
   const p = normalizePhone(phone)!;
   const role = admin === true ? 'super' : admin || null;
   const [u] = await db.query(
-    `INSERT INTO users(id, phone, name, is_admin, admin_role) VALUES ($1,$2,$3,$4,$5)
-     ON CONFLICT (phone) DO UPDATE SET name=EXCLUDED.name, is_admin=EXCLUDED.is_admin, admin_role=EXCLUDED.admin_role RETURNING *`,
-    [newId('usr'), p, name, !!role, role],
+    `INSERT INTO users(id, phone, contact_phone, name, is_admin, admin_role, email, email_verified_at) VALUES ($1,$2,$2,$3,$4,$5,$6,now())
+     ON CONFLICT (phone) DO UPDATE SET name=EXCLUDED.name, email=EXCLUDED.email, is_admin=EXCLUDED.is_admin, admin_role=EXCLUDED.admin_role RETURNING *`,
+    [newId('usr'), p, name, !!role, role, email],
   );
   await db.query(
-    `INSERT INTO payout_accounts(id, user_id, kind, label, phone, verified) SELECT $1,$2,'mobile_money','My mobile money',$3,true
+    `INSERT INTO payout_accounts(id, user_id, kind, label, phone, verified, registered_name, checked_at) SELECT $1,$2,'mobile_money','My mobile money',$3,true,$4,now()
       WHERE NOT EXISTS (SELECT 1 FROM payout_accounts WHERE user_id=$2)`,
-    [newId('pa'), u.id, p],
+    [newId('pa'), u.id, p, name],
   );
   return u;
 }
+
+const join = (db: Awaited<ReturnType<typeof getDb>>, eventId: string, by: string, u: any, role: string) =>
+  db.query(`INSERT INTO event_members(event_id, user_id, role, added_by) VALUES ($1,$2,$3,$4)`, [eventId, u.id, role, by]);
 
 async function pay(db: Awaited<ReturnType<typeof getDb>>, token: string, amount: number, phone: string, coverFee = true) {
   const p = await startPledgePayment(db, { pledgeToken: token, amount, method: 'mtn', phone: normalizePhone(phone), coverFee, tip: 0, idempotencyKey: `seed:${newId('k')}` });
@@ -44,15 +47,15 @@ async function main() {
     return;
   }
   const today = localDate();
-  const admin = await user(db, '0700000001', 'Ahadi Admin', true);
+  const admin = await user(db, '0700000001', 'Ahadi Admin', 'admin@example.com', true);
   // Demo Ahadi staff, one per admin role (a second super admin makes the two-person rule for fees testable).
-  await user(db, '0700000002', 'Grace Namuli', 'super');
-  await user(db, '0700000003', 'Daniel Okello', 'finance');
-  await user(db, '0700000004', 'Joan Akello', 'trust');
-  await user(db, '0700000005', 'Brian Ssali', 'support');
-  const sarah = await user(db, '0772100200', 'Sarah Nakato');
-  const grace = await user(db, '0752300400', 'Grace Atim');
-  const joseph = await user(db, '0782500600', 'Joseph Okello');
+  await user(db, '0700000002', 'Grace Namuli', 'grace.staff@example.com', 'super');
+  await user(db, '0700000003', 'Daniel Okello', 'finance@example.com', 'finance');
+  await user(db, '0700000004', 'Joan Akello', 'trust@example.com', 'trust');
+  await user(db, '0700000005', 'Brian Ssali', 'support@example.com', 'support');
+  const sarah = await user(db, '0772100200', 'Sarah Nakato', 'sarah@example.com');
+  const grace = await user(db, '0752300400', 'Grace Atim', 'grace@example.com');
+  const joseph = await user(db, '0782500600', 'Joseph Okello', 'joseph@example.com');
   void admin;
 
   // Wedding
@@ -62,7 +65,7 @@ async function main() {
     coverFileId: null, details: { couple: 'Sarah Nakato & John Ssempa', venue: 'Kampala Serena', ceremony: 'Kwanjula + Wedding' }, urgent: false,
     organizerKind: 'individual', showOnHome: true,
   });
-  await addMember(db, wedding.id, sarah.id, '0701234567', 'treasurer');
+  await join(db, wedding.id, sarah.id, await user(db, '0701234567', 'Demo treasurer', 'treasurer@example.com'), 'treasurer');
   const wPledgers: [string, string, number, 'now' | 'part' | 'later'][] = [
     ['Peter Mugisha', '0772111222', 500_000, 'now'],
     ['Aisha Nambi', '0751222333', 300_000, 'part'],
@@ -86,7 +89,7 @@ async function main() {
     coverFileId: null, details: { hospital: 'Mulago National Referral Hospital' }, urgent: true,
     organizerKind: 'individual', showOnHome: true,
   });
-  await addMember(db, hospital.id, grace.id, '0779876543', 'treasurer');
+  await join(db, hospital.id, grace.id, await user(db, '0779876543', 'Demo treasurer', 'treasurer2@example.com'), 'treasurer');
   for (const [name, phone, amount] of [['Ruth Achieng', '0776000111', 400_000], ['Moses Byaruhanga', '0756000222', 150_000], ['Anonymous friend', '0786000333', 1_000_000]] as const) {
     const r = await createPledge(db, { eventId: hospital.id, name, phone, amount, message: null, anonymous: name === 'Anonymous friend', payPlan: 'now', dueDate: null, consent: true });
     await pay(db, r.pledge.access_token, amount, phone);
@@ -116,7 +119,7 @@ async function main() {
       [['Parent rep', '0782900008', 2_500_000]]],
   ];
   for (const [phone, name, title, type, kind, target, gifts] of more) {
-    const owner = await user(db, phone, name);
+    const owner = await user(db, phone, name, `${kind}@example.com`);
     const ev = await createEvent(db, owner.id, {
       type, title, eventDate: addDays(today, 30), targetAmount: target, story: `${title}. Thank you for your support!`,
       coverFileId: null, details: {}, urgent: false, organizerKind: kind, showOnHome: true,
@@ -126,14 +129,16 @@ async function main() {
       await pay(db, r.pledge.access_token, amount, gphone);
     }
   }
+  // Demo only: most people already confirmed that the number is theirs; two are still waiting.
+  await db.query(`UPDATE pledges SET confirmed_at=now(), confirmed_via='link' WHERE display_name NOT IN ('David Kato','Simon Opio')`);
   // Demo only: approve the homepage requests (in real use an admin does this in Admin → Events).
   await db.query(`UPDATE events SET home_approved=true WHERE show_on_home`);
 
   console.log('Seeded demo events:');
-  console.log(`  Wedding  /e/${wedding.slug}   (organizer 0772 100 200)`);
-  console.log(`  Hospital /e/${hospital.slug}  (organizer 0752 300 400)`);
-  console.log(`  Funeral  /e/${funeral.slug}   (organizer 0782 500 600)`);
-  console.log('  Ahadi staff: 0700 000 001 & 0700 000 002 super admins, 0700 000 003 finance, 0700 000 004 trust & safety, 0700 000 005 support');
+  console.log(`  Wedding  /e/${wedding.slug}   (organizer sarah@example.com)`);
+  console.log(`  Hospital /e/${hospital.slug}  (organizer grace@example.com)`);
+  console.log(`  Funeral  /e/${funeral.slug}   (organizer joseph@example.com)`);
+  console.log('  Ahadi staff: admin@example.com and grace.staff@example.com super admins, finance@, trust@ and support@example.com');
 }
 
 main().then(() => process.exit(0)).catch((e) => {

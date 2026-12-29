@@ -10,7 +10,14 @@ import { getSettings, DEFAULT_SETTINGS } from '@/lib/settings';
 import { Logo } from '@/components/Brand';
 import { LangSwitcher } from '@/components/Ui';
 import { LogoutButton } from '@/app/app/LogoutButton';
-import { AdminButton, SettingsEditor, RunJobs, TeamForm, ReassignOwner, EraseForm, OpsButton, AccountActions, PartnerForm, ImageAction, TemplatesEditor, SupportReply } from './AdminClient';
+import { AdminButton, SettingsEditor, RunJobs, TeamForm, ReassignOwner, EraseForm, OpsButton, AccountActions, PartnerForm, ImageAction, TemplatesEditor, SupportReply, NumberCheck } from './AdminClient';
+import { manualMode } from '@/lib/mode';
+import { APP_URL } from '@/lib/config';
+import { numbersToCheck } from '@/lib/services/payoutNumbers';
+import { emailDailyLimit, emailsSentToday, emailWorks } from '@/lib/services/emailQuota';
+import { alertAddresses } from '@/lib/services/adminAlerts';
+import { googleEnabled } from '@/lib/services/google';
+import { turnstileSiteKey } from '@/lib/turnstile';
 import { listTemplateOverrides } from '@/lib/services/templates';
 import { defaultMessage, EDITABLE_STAGES } from '@/lib/messages';
 import { findPledger, recentMessages } from '@/lib/services/support';
@@ -442,8 +449,25 @@ async function PayoutsTab({ perms }: { perms: Perms }) {
        FROM payouts p JOIN events e ON e.id=p.event_id JOIN payout_accounts a ON a.id=p.account_id LEFT JOIN users r ON r.id=p.requested_by
       ORDER BY CASE p.status WHEN 'in_review' THEN 0 ELSE 1 END, e.urgent DESC, p.created_at DESC LIMIT 200`,
   );
-  if (rows.length === 0) return <Empty />;
+  const numbers = await numbersToCheck(db);
   return (
+    <div className="space-y-4">
+    {numbers.length > 0 && (
+      <section className="card p-5">
+        <h2 className="font-bold">{t('pc.title')}</h2>
+        <p className="text-sm text-muted">{t('pc.hint')}</p>
+        <ul className="mt-3 divide-y divide-line">
+          {numbers.map((n) => (
+            <li key={n.id} className="py-3 space-y-2">
+              <p className="font-semibold"><a className="underline" href={`tel:${n.phone}`}>{formatPhone(n.phone)}</a> · {n.registered_name}</p>
+              <p className="text-sm text-muted"><Link className="underline" href={`/admin?tab=accounts&user=${n.user_id}`}>{n.name ?? n.email}</Link>{n.events ? ` · ${n.events}` : ''}</p>
+              {perms['payouts.review'] && <NumberCheck accountId={n.id} />}
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+    {rows.length === 0 && numbers.length === 0 && <Empty />}
     <ul className="grid gap-3">
       {rows.map((p) => (
         <li key={p.id} className="card p-4 flex flex-wrap justify-between gap-3">
@@ -462,6 +486,7 @@ async function PayoutsTab({ perms }: { perms: Perms }) {
         </li>
       ))}
     </ul>
+    </div>
   );
 }
 
@@ -796,6 +821,11 @@ async function SystemTab({ perms, failed, fullPhones }: { perms: Perms; failed: 
   const msgs = await recentMessages(db, failed, fullPhones);
   const runs = await opsRuns(db, 20);
   const usingEmbedded = !process.env.DATABASE_URL && !onWorkers();
+  const setup = [
+    { ok: emailWorks(), label: t('sy.email') }, { ok: googleEnabled(), label: t('sy.google') },
+    { ok: !!turnstileSiteKey(), label: t('sy.turnstile') }, { ok: alertAddresses().length > 0, label: t('sy.alerts') },
+    { ok: !codesOnScreen(), label: t('sy.codes') },
+  ];
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -804,6 +834,13 @@ async function SystemTab({ perms, failed, fullPhones }: { perms: Perms; failed: 
         <Kpi label={t('ax.lastBackup')} value={h.lastBackup ? new Date(h.lastBackup).toISOString().slice(0, 16).replace('T', ' ') : '—'} sub={h.lastBackupOk === false ? t('ax.backupFailed') : t('ax.backupKeep', { n: BACKUP_KEEP })} tone={h.lastBackupOk === false ? 'bad' : undefined} />
         <Kpi label={t('ax.alerts')} value={process.env.ALERT_WEBHOOK_URL ? t('ax.alertsOn') : t('ax.alertsOff')} sub={t('ax.alertsSub')} tone={process.env.ALERT_WEBHOOK_URL ? undefined : 'warn'} />
       </div>
+      <section className="card p-5">
+        <h2 className="font-bold">{t('sy.title')}</h2>
+        <p className="text-sm mt-1">{t('sy.emails', { n: await emailsSentToday(db), max: emailDailyLimit() })}</p>
+        <ul className="mt-2 grid sm:grid-cols-2 gap-1 text-sm">
+          {setup.map((x) => <li key={x.label} className={x.ok ? 'text-ok' : 'text-warn font-semibold'}>{x.ok ? '✓' : '!'} {x.label}</li>)}
+        </ul>
+      </section>
       <section className="card p-5 space-y-2">
         <h2 className="font-bold">{t('ax.opsTitle')}</h2>
         <p className="text-sm text-muted">{t('ax.opsHint', { dir: usingEmbedded ? backupDir() : '—' })}</p>
@@ -954,7 +991,7 @@ async function AccountTab({ perms, userId, me }: { perms: Perms; userId: string;
         <div className="flex flex-wrap justify-between gap-2">
           <div>
             <h2 className="text-xl font-bold">{u.name ?? t('ac.noName')}</h2>
-            <p className="text-sm text-muted">{u.phone ? formatPhone(u.phone) : ''}{u.phone && u.email ? ' · ' : ''}{u.email ?? ''}</p>
+            <p className="text-sm text-muted">{u.phone ? formatPhone(u.phone) : ''}{u.phone && u.email ? ' · ' : ''}{u.email ?? ''}{u.contact_phone && u.contact_phone !== u.phone ? ` · ${formatPhone(u.contact_phone)}` : ''}</p>
           </div>
           <div className="text-right text-sm">
             {u.suspended_at ? <span className="chip bg-bad/15 text-bad">{t('ac.suspended')}</span> : <span className="chip bg-ok/15 text-ok">{t('ac.active')}</span>}
@@ -967,6 +1004,9 @@ async function AccountTab({ perms, userId, me }: { perms: Perms; userId: string;
           <div><dt className="text-muted">{t('ac.sessions')}</dt><dd className="font-semibold">{u.active_sessions}</dd></div>
           <div><dt className="text-muted">{t('ac.terms')}</dt><dd className="font-semibold">{u.terms_version ?? '—'}</dd></div>
         </dl>
+        {u.payouts_paused_until && new Date(u.payouts_paused_until) > new Date() && (
+          <p className="mt-3 text-sm rounded-xl bg-warn/10 p-3">{t('ac.paused', { d: new Date(u.payouts_paused_until).toISOString().slice(0, 16).replace('T', ' ') })}</p>
+        )}
         {u.suspended_at && (
           <p className="mt-3 text-sm rounded-xl bg-bad/10 p-3">{t('ac.suspendedInfo', { d: new Date(u.suspended_at).toISOString().slice(0, 10), by: u.suspended_by_name ?? '—', r: u.suspended_reason ?? '' })}</p>
         )}
@@ -1110,6 +1150,10 @@ async function SupportRequestTab({ perms, id }: { perms: Perms; id: string }) {
           </li>
         ))}
       </ul>
+      {manualMode() && r.phone && perms['support.reply'] && d.messages.some((m) => m.from_staff) && (
+        <a className="btn-outline w-full" target="_blank" rel="noopener noreferrer"
+          href={`https://wa.me/${String(r.phone).replace(/\D/g, '')}?text=${encodeURIComponent(t('hp.waText', { ref: r.ref, link: `${APP_URL()}/help/r/${r.token}` }))}`}>{t('hp.waButton')}</a>
+      )}
       {perms['support.reply'] ? <SupportReply requestId={r.id} status={r.status} /> : null}
     </div>
   );

@@ -18,7 +18,7 @@ export default async function PayPage(__ctx: { params: Promise<{ id: string }> }
   const p = await getPayment(db, params.id);
   if (!p) notFound();
   const [ctx] = await db.query(
-    `SELECT e.id AS event_id, e.type, e.title, pg.access_token, pl.name AS pledger_name, pl.phone AS pledger_phone,
+    `SELECT e.id AS event_id, e.type, e.title, pg.access_token, COALESCE(pg.display_name, pl.name) AS pledger_name, pl.phone AS pledger_phone,
             (SELECT ref FROM mock_transactions m WHERE m.reference=$1 ORDER BY created_at DESC LIMIT 1) AS mock_ref
        FROM events e LEFT JOIN pledges pg ON pg.id=$2 LEFT JOIN pledgers pl ON pl.id=pg.pledger_id WHERE e.id=$3`,
     [p.id, p.pledge_id, p.event_id],

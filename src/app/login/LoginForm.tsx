@@ -1,35 +1,74 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useT } from '@/components/I18n';
+import { useAppConfig, useT } from '@/components/I18n';
 import { Alert } from '@/components/Ui';
+import { HumanCheck } from '@/components/HumanCheck';
 import { apiSend } from '@/components/client-utils';
 import { tidyPhone } from '@/lib/phone';
 
 type Kind = 'phone' | 'email';
 type Step = 'choose' | 'enter' | 'code';
+type Sent = { identifier: string; channel: string; devCode?: string };
 
-/** Login: choose phone (code on WhatsApp) or email (code by email, or Google), then enter the 6-digit code. */
-export function LoginForm({ next, google, initialError }: { next: string | null; google: boolean; initialError: string | null }) {
+/** Remembers "waiting for a code" for 10 minutes, so opening the email app and coming back does not lose the step. */
+const WAITING = 'ahadi:login';
+const CODE_MS = 10 * 60_000;
+const RESEND_SECONDS = 30;
+
+/**
+ * Login for people who run events: Google, or a 6-digit code by email. Phone login appears only when a WhatsApp or
+ * SMS service is connected (PHONE_MESSAGES=automatic).
+ */
+export function LoginForm({ next, google, emailReady, initialError }: { next: string | null; google: boolean; emailReady: boolean; initialError: string | null }) {
   const { t, locale } = useT();
-  const [kind, setKind] = useState<Kind>('phone');
-  const [step, setStep] = useState<Step>('choose');
+  const { manual, siteKey } = useAppConfig();
+  const [kind, setKind] = useState<Kind>(manual ? 'email' : 'phone');
+  const [step, setStep] = useState<Step>(manual ? 'enter' : 'choose');
   const [value, setValue] = useState('');
   const [code, setCode] = useState('');
-  const [sent, setSent] = useState<{ identifier: string; channel: string; devCode?: string } | null>(null);
+  const [sent, setSent] = useState<Sent | null>(null);
+  const [shared, setShared] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
   const [busy, setBusy] = useState(false);
+  const [human, setHuman] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
+  const [wait, setWait] = useState(0);
 
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    try {
+      const w = JSON.parse(localStorage.getItem(WAITING) ?? 'null');
+      if (w && Date.now() - w.at < CODE_MS && typeof w.identifier === 'string') {
+        setKind(w.kind === 'phone' ? 'phone' : 'email');
+        setSent({ identifier: w.identifier, channel: w.channel });
+        setShared(!!w.shared);
+        setStep('code');
+      }
+    } catch { /* storage blocked: start from the beginning */ }
+  }, []);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const id = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(id);
+  }, [wait]);
+
+  const forgetWaiting = () => { try { localStorage.removeItem(WAITING); } catch { /* nothing stored */ } };
+
+  async function send(to: string) {
+    if (busy) return;
     setBusy(true);
     setError(null);
-    const r = await apiSend<{ identifier: string; channel: string; devCode?: string }>('/api/auth/request', { kind, value, locale });
+    const r = await apiSend<Sent>('/api/auth/request', { kind, value: to, locale, human });
     setBusy(false);
+    setRound((n) => n + 1); // a bot-check token works once
     if (!r.ok) return setError(r.error);
     setSent(r.data);
     setCode('');
     setStep('code');
+    setWait(RESEND_SECONDS);
+    try {
+      localStorage.setItem(WAITING, JSON.stringify({ kind, identifier: r.data.identifier, channel: r.data.channel, shared, at: Date.now() }));
+    } catch { /* storage blocked */ }
   }
 
   async function verify(e: React.FormEvent) {
@@ -37,11 +76,12 @@ export function LoginForm({ next, google, initialError }: { next: string | null;
     if (!sent) return;
     setBusy(true);
     setError(null);
-    const r = await apiSend<{ redirect: string }>('/api/auth/verify', { kind, value: sent.identifier, code, intent: next ? 'organizer' : 'auto', next });
+    const r = await apiSend<{ redirect: string }>('/api/auth/verify', { kind, value: sent.identifier, code, intent: next ? 'organizer' : 'auto', next, shared });
     if (!r.ok) {
       setBusy(false);
       return setError(r.error);
     }
+    forgetWaiting();
     // The server picks the portal: organizer dashboard, or pledger portal for numbers that only pledge.
     window.location.href = r.data.redirect;
   }
@@ -52,79 +92,101 @@ export function LoginForm({ next, google, initialError }: { next: string | null;
     setError(null);
     setStep('enter');
   };
+  const back = () => {
+    forgetWaiting();
+    setStep(manual ? 'enter' : 'choose');
+    setCode('');
+    setError(null);
+  };
 
   const sentText = sent && t(sent.channel === 'email' ? 'login.sentEmail' : sent.channel === 'sms' ? 'login.sentSms' : 'login.sentWhatsapp', { to: sent.identifier });
+  const sharedBox = (
+    <label className="flex gap-3 items-start cursor-pointer min-h-[44px] py-1">
+      <input type="checkbox" className="mt-0.5 w-5 h-5 shrink-0" checked={shared} onChange={(e) => setShared(e.target.checked)} />
+      <span><span className="font-medium">{t('login.shared')}</span><span className="block text-sm text-muted">{t('login.sharedHint')}</span></span>
+    </label>
+  );
 
   return (
-    <div className="card p-6">
-      <h1 className="text-2xl font-bold">{t('login.title')}</h1>
-      <p className="text-sm text-muted mt-1">{t('login.oneDoor')}</p>
-      {error && <div className="mt-4"><Alert kind="bad">{t(`err.${error}` as any)}</Alert></div>}
+    <div className="space-y-4">
+      <div className="card p-6">
+        <h1 className="text-2xl font-bold">{t('login.title')}</h1>
+        <p className="text-sm text-muted mt-1">{t('login.oneDoor')}</p>
+        {error && <div className="mt-4"><Alert kind="bad">{t(`err.${error}` as any)}</Alert></div>}
 
-      {step === 'choose' && (
-        <div className="mt-5 space-y-3">
-          <p className="text-muted">{t('login.choose')}</p>
-          <button className="tap w-full flex items-center gap-4 rounded-2xl border-2 border-line hover:border-brand p-4 text-left min-h-[72px]" onClick={() => choose('phone')}>
-            <span className="w-11 h-11 shrink-0 rounded-full bg-[#25D366] text-white flex items-center justify-center" aria-hidden>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.4 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.2z"/></svg>
-            </span>
-            <span><span className="block font-bold">{t('login.byPhone')}</span><span className="block text-sm text-muted">{t('login.byPhoneHint')}</span></span>
-          </button>
-          <button className="tap w-full flex items-center gap-4 rounded-2xl border-2 border-line hover:border-brand p-4 text-left min-h-[72px]" onClick={() => choose('email')}>
-            <span className="w-11 h-11 shrink-0 rounded-full bg-brand-soft text-brand flex items-center justify-center" aria-hidden>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg>
-            </span>
-            <span><span className="block font-bold">{t('login.byEmail')}</span><span className="block text-sm text-muted">{t('login.byEmailHint')}</span></span>
-          </button>
-        </div>
-      )}
-
-      {step === 'enter' && (
-        <div className="mt-5 space-y-4">
-          {kind === 'email' && google && (
-            <>
-              <a href={`/api/auth/google/start?next=${encodeURIComponent(next ?? '/app')}`} className="btn-outline w-full">
-                <svg aria-hidden width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
-                {t('login.google')}
-              </a>
-              <div className="flex items-center gap-3 text-sm text-muted"><span className="flex-1 h-px bg-line" />{t('login.or')}<span className="flex-1 h-px bg-line" /></div>
-            </>
-          )}
-          <form onSubmit={send} className="space-y-4">
-            <div>
-              <label htmlFor="ident" className="label">{t(kind === 'phone' ? 'login.phone' : 'login.email')}</label>
-              {kind === 'phone' ? (
-                <input id="ident" className="input text-lg" inputMode="tel" autoComplete="tel" placeholder="0772 123 456"
-                  value={value} onChange={(e) => setValue(e.target.value)} onBlur={(e) => setValue(tidyPhone(e.target.value))} required autoFocus />
-              ) : (
-                <input id="ident" type="email" className="input text-lg" inputMode="email" autoComplete="email" placeholder="name@gmail.com"
-                  value={value} onChange={(e) => setValue(e.target.value)} required autoFocus />
-              )}
-              <p className="hint">{t(kind === 'phone' ? 'login.phoneHint' : 'login.emailHint')}</p>
-            </div>
-            <button className="btn-primary w-full" disabled={busy}>{busy ? t('a.loading') : t('login.sendCode')}</button>
-          </form>
-          <button type="button" className="btn-ghost w-full" onClick={() => { setStep('choose'); setError(null); }}>{t('login.changeMethod')}</button>
-          <p className="text-xs text-muted">
-            {t('login.consent')} <Link className="underline" href="/terms">{t('legal.terms')}</Link> · <Link className="underline" href="/privacy">{t('legal.privacy')}</Link>
-          </p>
-        </div>
-      )}
-
-      {step === 'code' && sent && (
-        <form onSubmit={verify} className="mt-5 space-y-4">
-          <p className="text-muted" role="status">{sentText}</p>
-          {sent.devCode && <Alert kind="warn">{t('login.devCode', { code: sent.devCode })}</Alert>}
-          <div>
-            <label htmlFor="code" className="label">{t('login.code')}</label>
-            <input id="code" className="input text-2xl tracking-[0.5em] text-center" inputMode="numeric" autoComplete="one-time-code"
-              maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus />
+        {step === 'choose' && (
+          <div className="mt-5 space-y-3">
+            <p className="text-muted">{t('login.choose')}</p>
+            <button className="btn-outline w-full justify-start text-left min-h-[64px]" onClick={() => choose('phone')}>
+              <span><span className="block font-bold">{t('login.byPhone')}</span><span className="block text-sm text-muted">{t('login.byPhoneHint')}</span></span>
+            </button>
+            <button className="btn-outline w-full justify-start text-left min-h-[64px]" onClick={() => choose('email')}>
+              <span><span className="block font-bold">{t('login.byEmail')}</span><span className="block text-sm text-muted">{t('login.byEmailHint')}</span></span>
+            </button>
           </div>
-          <button className="btn-primary w-full" disabled={busy || code.length !== 6}>{busy ? t('a.loading') : t('login.verify')}</button>
-          <button type="button" className="btn-ghost w-full" onClick={() => { setStep('enter'); setCode(''); setError(null); }}>
-            {t(kind === 'phone' ? 'login.change' : 'login.changeMethod')}
-          </button>
-        </form>
+        )}
+
+        {step === 'enter' && (
+          <div className="mt-5 space-y-4">
+            {kind === 'email' && google && (
+              <>
+                <a href={`/api/auth/google/start?next=${encodeURIComponent(next ?? '/app')}${shared ? '&shared=1' : ''}`} className="btn-outline w-full">
+                  <svg aria-hidden width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+                  {t('login.google')}
+                </a>
+                <div className="flex items-center gap-3 text-sm text-muted"><span className="flex-1 h-px bg-line" />{t('login.or')}<span className="flex-1 h-px bg-line" /></div>
+              </>
+            )}
+            {kind === 'email' && !emailReady ? (
+              <Alert kind="warn">{t(google ? 'login.noEmailUseGoogle' : 'err.email_not_set_up')}</Alert>
+            ) : (
+              <form onSubmit={(e) => { e.preventDefault(); void send(value); }} className="space-y-4">
+                <div>
+                  <label htmlFor="ident" className="label">{t(kind === 'phone' ? 'login.phone' : 'login.email')}</label>
+                  {kind === 'phone' ? (
+                    <input id="ident" className="input text-lg" inputMode="tel" autoComplete="tel" placeholder="0772 123 456"
+                      value={value} onChange={(e) => setValue(e.target.value)} onBlur={(e) => setValue(tidyPhone(e.target.value))} required autoFocus />
+                  ) : (
+                    <input id="ident" type="email" className="input text-lg" inputMode="email" autoComplete="email" placeholder="name@gmail.com"
+                      value={value} onChange={(e) => setValue(e.target.value)} required />
+                  )}
+                  <p className="hint">{t(kind === 'phone' ? 'login.phoneHint' : 'login.emailHint')}</p>
+                </div>
+                {sharedBox}
+                <HumanCheck onToken={setHuman} round={round} />
+                <button className="btn-primary w-full" disabled={busy || (!!siteKey && !human)}>{busy ? t('a.loading') : t('login.sendCode')}</button>
+              </form>
+            )}
+            {!manual && <button type="button" className="btn-ghost w-full" onClick={back}>{t('login.changeMethod')}</button>}
+            <p className="text-xs text-muted">
+              {t('login.consent')} <Link className="underline" href="/terms">{t('legal.terms')}</Link> · <Link className="underline" href="/privacy">{t('legal.privacy')}</Link>
+            </p>
+          </div>
+        )}
+
+        {step === 'code' && sent && (
+          <form onSubmit={verify} className="mt-5 space-y-4">
+            <p className="text-muted" role="status">{sentText}</p>
+            {sent.devCode && <Alert kind="warn">{t('login.devCode', { code: sent.devCode })}</Alert>}
+            <div>
+              <label htmlFor="code" className="label">{t('login.code')}</label>
+              <input id="code" className="input text-2xl tracking-[0.5em] text-center" inputMode="numeric" autoComplete="one-time-code"
+                maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus />
+            </div>
+            <button className="btn-primary w-full" disabled={busy || code.length !== 6}>{busy ? t('a.loading') : t('login.verify')}</button>
+            {sent.channel === 'email' && <p className="text-sm text-muted">{t('login.spam')}</p>}
+            <HumanCheck onToken={setHuman} round={round} />
+            <button type="button" className="btn-outline w-full" disabled={busy || wait > 0 || (!!siteKey && !human)} onClick={() => send(sent.identifier)}>
+              {wait > 0 ? t('login.resendIn', { s: wait }) : t('login.resend')}
+            </button>
+            <button type="button" className="btn-ghost w-full" onClick={back}>{t(kind === 'phone' ? 'login.change' : 'login.changeEmail')}</button>
+          </form>
+        )}
+      </div>
+      {manual && (
+        <p className="text-sm text-center text-muted">
+          {t('login.pledger')} <Link href="/my" className="text-brand font-semibold underline">{t('login.pledgerLink')}</Link>
+        </p>
       )}
     </div>
   );
