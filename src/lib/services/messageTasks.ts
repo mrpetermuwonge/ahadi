@@ -61,12 +61,12 @@ export interface TodoCard {
   phone: string;
   left: number;
   currency: string;
-  preview: string;
   busy: string | null; // someone else is sending it now
   count: number; // for many_unconfirmed
   since: string;
 }
 
+/** Who waits for a message. The text itself (and its confirm link) is written only when someone opens it. */
 export async function todoCards(db: Db, eventId: string, userId: string): Promise<TodoCard[]> {
   const rows = await db.query(`${SELECT} WHERE t.event_id=$1 AND t.status='open' ORDER BY t.created_at, t.id LIMIT 600`, [eventId]);
   if (rows.length === 0) return [];
@@ -85,8 +85,6 @@ export async function todoCards(db: Db, eventId: string, userId: string): Promis
     cards.push({
       id, info, kinds: [...new Set(g.map((x) => x.kind as TaskKind))], name: r.display_name ?? '', phone: r.phone ?? '',
       left: Math.max(0, bals.get(r.pledge_id)?.balance ?? 0), currency: r.currency,
-      // The real confirm link is made only when the message is opened for sending.
-      preview: info ? '' : await messageText(db, g, bals.get(r.pledge_id), `${APP_URL()}/…`),
       busy: claim ? claim.claimed_name ?? '…' : null, count: Number(r.vars?.count ?? 0), since: new Date(r.created_at).toISOString(),
     });
   }

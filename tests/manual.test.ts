@@ -281,9 +281,9 @@ describe('pledging without a login', () => {
     expect(await waitingTotals(db, e.id)).toMatchObject({ count: 1, pledged: 50000 });
     const before = (await publicEvent(db, e.slug))!;
     expect(before.totals).toMatchObject({ pledged: 0, pledgeCount: 0 });
-    // The preview on the to-do list does not contain a working confirm link.
+    // The list itself holds no private or confirm link.
     const [card] = await todoCards(db, e.id, o.id);
-    expect(card!.preview).not.toMatch(/\/c\//);
+    expect(JSON.stringify(card)).not.toMatch(/\/[cp]\//);
     const m = await open(e.id, o, p.id);
     expect(m.wa.startsWith('https://wa.me/256772111001?text=')).toBe(true);
     expect(m.text).not.toContain(p.access_token);

@@ -1,8 +1,44 @@
-# Ahadi v1.32 – Changes
+# Ahadi v1.34 – Changes
 
-*28 Dec 2026 · Ahadi runs on Cloudflare with a hosted database*
+*29 Dec 2026 · Install the app and get updates*
 
-## Latest changes in this version (v1.32)
+## Latest changes in this version (v1.34)
+
+- Ahadi can be installed on the home screen: one tap on Android, two pictures to follow on iPhones. "Not now" hides the question for 14 days, and it never appears while someone logs in, pledges or pays. "Install app" stays in the footer.
+- Proper app icons and pictures, and a start page that suits everyone: my events when logged in, otherwise My pledges and Log in.
+- "A new version of Ahadi is ready" with Update now and Later. An update for security or money can be made required (versioning/app.json), but never interrupts someone who is pledging, paying or typing.
+- After a deployment, a page that asks for old files reloads itself once.
+- Ready for the Android app file (APK): download page, link file for Android and steps in docs/android.md. The file itself still has to be built and signed by the owner.
+
+---
+
+## Earlier versions (for reference)
+
+Each section below happened in an earlier version, shown newest first.
+
+<!-- Changes made in v1.33 (29 Dec 2026) -->
+### v1.33 · 29 Dec 2026 · Email login, pledging without a login, and a to-do list for messages
+
+> Happened in **v1.33**, not in this version.
+
+- Organizers, committee members and Ahadi staff log in with a 6-digit code by email, or with Google. No passwords. Phone login and phone codes are switched off (PHONE_MESSAGES=manual) and come back with PHONE_MESSAGES=automatic once WhatsApp or SMS is connected.
+- Codes last 10 minutes, any recent code works, and coming back from the email app returns to the code step. Codes are limited per email address, per internet connection and per day, counted in the database. Cloudflare Turnstile (bot check) is ready for its keys.
+- "This is a shared phone" logs the person out at the homepage or when the browser closes. The first super admin comes from ADMIN_EMAILS; ADMIN_PHONES is ignored.
+- Staff are added by email. Super admins can change an account's email after checking the person: logins end, the old address is told and withdrawals pause for 72 hours. Command: npm run account:set-email -- <phone> <email>.
+- Committee invites are private links that work once for 7 days. The person logs in with their own email and has no access until the organizer approves.
+- Pledging takes three short screens with no account, code or password. The pledge is saved on the phone (My pledges, 90 days) and the private link can be sent to the person's own WhatsApp. "Ask for my link" always gives the same answer.
+- New pledges wait until their number is confirmed: by the link the organizer sends to it, by "I know this person", or by a real payment from that number. Organizers see Confirmed and Waiting totals; the public page shows confirmed pledges and money received. Older pledges keep counting.
+- To-do list: welcome, link, reminder and thank-you messages are ready-made and sent from the organizer's own WhatsApp with one tap. Nothing is marked as sent until someone says so. One task per reason, one message per person, reserved for 10 minutes while someone sends it, and checked again before opening.
+- Fixed: with no message service connected, reminders and notices were recorded as sent although nothing went out.
+- Withdrawal numbers must be checked by Ahadi staff before use, and a changed number waits 24 hours. Numbers trusted under the old rule must be checked again.
+- Email alerts to Ahadi staff (withdrawals, numbers to check, reports, support, email limit) and one optional morning email to organizers. Codes and private links never appear in logs, alerts or the audit log.
+- Updated privacy notice: organizers can see a pledger's number and message them from their own WhatsApp.
+<!-- End of v1.33 -->
+
+<!-- Changes made in v1.32 (28 Dec 2026) -->
+### v1.32 · 28 Dec 2026 · Ahadi runs on Cloudflare with a hosted database
+
+> Happened in **v1.32**, not in this version.
 
 - Upgraded to Next.js 16, React 19 and Zod 4, and fixed everything the upgrade broke (installing, type checks, pages and links that read their address, spreadsheet export and upload).
 - Ahadi now runs on Cloudflare Workers. Every push to main on GitHub is built and deployed automatically.
@@ -12,12 +48,7 @@
 - Secrets: .env.local is no longer in the GitHub repository. APP_SECRET, CRON_SECRET and the admin phone are kept as secrets in Cloudflare.
 - New "Get latest Ahadi.bat": one double-click brings the newest version from GitHub into Ahadi Latest and saves its numbered folder. Files you edited yourself are kept aside first.
 - 93 unit tests and 20 browser tests pass, the browser tests on the Cloudflare version. Setup notes: docs/cloudflare.md.
-
----
-
-## Earlier versions (for reference)
-
-Each section below happened in an earlier version, shown newest first.
+<!-- End of v1.32 -->
 
 <!-- Changes made in v1.31 (19 Nov 2026) -->
 ### v1.31 · 19 Nov 2026 · Data flow review: 14 fixes to money, privacy and database rules

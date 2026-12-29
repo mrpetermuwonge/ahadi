@@ -61,7 +61,7 @@ export default async function TodoPage(ctx: { params: Promise<{ id: string }> })
         </section>
       )}
       <TodoList eventId={e.id} canSend={canSend} readOnlyNote={role === 'viewer'}
-        cards={cards.map((c) => ({ ...c, phone: !c.phone ? '' : perms['pledges.contacts'] ? formatPhone(c.phone) : maskPhone(c.phone), preview: canSend ? c.preview : '' }))} />
+        cards={cards.map((c) => ({ ...c, phone: !c.phone ? '' : perms['pledges.contacts'] ? formatPhone(c.phone) : maskPhone(c.phone) }))} />
     </div>
   );
 }
