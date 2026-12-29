@@ -26,7 +26,7 @@ interface Data {
 
 export function MyPledge({ token, data, fee, tips }: { token: string; data: Data; fee: { percent: number; min: number }; tips: number[] }) {
   const { t } = useT();
-  const { manual } = useAppConfig();
+  const { manual, payments } = useAppConfig();
   const router = useRouter();
   const [msg, setMsg] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -114,7 +114,8 @@ export function MyPledge({ token, data, fee, tips }: { token: string; data: Data
 
         {data.open && mode === 'none' && data.recorded !== 'disputed' && (
           <div className="grid gap-2 mt-5">
-            <button className="btn-accent" onClick={() => { setMode('pay'); setMsg(null); }}>{data.balance > 0 ? t('my.payBalance') : t('my.payMore')}</button>
+            {!payments && data.balance > 0 && <Alert kind="info">{t('off.how')}</Alert>}
+            {payments && <button className="btn-accent" onClick={() => { setMode('pay'); setMsg(null); }}>{data.balance > 0 ? t('my.payBalance') : t('my.payMore')}</button>}
             <button className="btn-outline" onClick={() => { setMode('change'); setMsg(null); }}>{t('my.change')}</button>
           </div>
         )}

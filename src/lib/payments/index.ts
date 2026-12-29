@@ -23,9 +23,15 @@ export function markProviderDown(name: string, minutes = 5) {
   down.set(name, Date.now() + minutes * 60000);
 }
 
+/** On a live site nothing is enabled unless it is named: the test gateway must never switch itself on. */
 function enabledNames(): string[] {
-  return (process.env.PAYMENT_PROVIDERS || 'mock').split(',').map((s) => s.trim()).filter(Boolean);
+  const names = process.env.PAYMENT_PROVIDERS ?? (process.env.NODE_ENV === 'production' ? '' : 'mock');
+  return names.split(',').map((s) => s.trim()).filter(Boolean);
 }
+export const providerEnabled = (name: string) => enabledNames().includes(name) && !!ALL[name]?.isConfigured();
+
+/** Can people pay online at all? While false, no page offers it and money is recorded by the treasurer. */
+export const paymentsOn = () => Object.keys(ALL).some(providerEnabled);
 
 /** Ordered candidates for a method and country: preference order, enabled, configured, not marked down. */
 export function providersFor(method: Method, country: string): PaymentProvider[] {

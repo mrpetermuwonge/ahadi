@@ -5,8 +5,8 @@
 export const CONTACT = {
   phone: '0200 919 289',
   phoneHref: 'tel:+256200919289',
-  email: 'ahadi@gmail.com',
-  emailHref: 'mailto:ahadi@gmail.com',
-  website: 'www.ahadi.tech',
-  websiteHref: 'https://www.ahadi.tech',
+  email: 'ahadipledges@gmail.com',
+  emailHref: 'mailto:ahadipledges@gmail.com',
+  website: 'ahadipledges.com',
+  websiteHref: 'https://ahadipledges.com',
 } as const;

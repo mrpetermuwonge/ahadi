@@ -2,9 +2,9 @@
   "_readme": "min: the oldest version people may keep using. Raise it only for security or money fixes: older open apps are then stopped until they update. note: one short line about what is new. apk: filled in when an Android file is published (see docs/android.md).",
   "min": "1.34",
   "note": {
-    "en": "Log in by email, simpler pledging, and a to-do list for messages.",
-    "lg": "Yingira ne email, okweyama okwangu, n'olukalala lw'obubaka.",
-    "sw": "Ingia kwa barua pepe, ahadi rahisi, na orodha ya ujumbe."
+    "en": "Ahadi is now at ahadipledges.com.",
+    "lg": "Ahadi kati eri ku ahadipledges.com.",
+    "sw": "Ahadi sasa iko ahadipledges.com."
   },
   "apk": null
 }

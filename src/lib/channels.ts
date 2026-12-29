@@ -1,5 +1,6 @@
 import type { Db } from './db';
 import { newId } from './ids';
+import { CONTACT } from './contact';
 
 /**
  * WhatsApp and email delivery for login codes.
@@ -96,7 +97,8 @@ async function sendViaResend(to: string, subject: string, text: string, html: st
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [to], subject, text, html }),
+      // Nobody reads the sending address, so answers go to Ahadi's own mailbox.
+      body: JSON.stringify({ from, to: [to], subject, text, html, reply_to: CONTACT.email }),
     });
     const json: any = await res.json().catch(() => ({}));
     if (!res.ok) return { ok: false, error: JSON.stringify(json).slice(0, 300) };

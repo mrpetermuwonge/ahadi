@@ -6,7 +6,7 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "ahadi" }],
-  // Not public until you choose: no workers.dev address, no preview links, no domain yet.
+  // Public at ahadipledges.com. No workers.dev address and no preview links.
   "workers_dev": false,
   "preview_urls": false,
   "observability": { "enabled": true },
@@ -16,18 +16,18 @@
   // APP_SECRET, CRON_SECRET, ADMIN_EMAILS, ADMIN_ALERT_EMAILS, and when you have them RESEND_API_KEY,
   // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY. See docs/cloudflare.md.
   "vars": {
-    "APP_URL": "https://test.ahadipledges.com",
+    "APP_URL": "https://ahadipledges.com",
     "INTERNAL_CRON": "false",
-    // Test mode: login codes show on screen. Only safe because Cloudflare Access locks test.ahadipledges.com, and
-    // cloudflare/worker.ts refuses every other address while this is on. Set to "false" before going public.
-    "OTP_SHOW_ON_SCREEN": "true",
+    // The site is public: login codes go by email only. NEVER set this to "true" here, or anyone could log in as anyone.
+    "OTP_SHOW_ON_SCREEN": "false",
     // manual: people send WhatsApp messages themselves from the to-do list; logging in is by email or Google.
     "PHONE_MESSAGES": "manual",
     // Real emails start as soon as the RESEND_API_KEY secret is added.
     "EMAIL_FROM": "Ahadi <login@ahadipledges.com>",
     "WHATSAPP_PROVIDER": "console",
     "SMS_PROVIDER": "console",
-    "PAYMENT_PROVIDERS": "mock"
+    // none: no online payment yet; treasurers record money. Set to "zengapay" when it is connected. Never "mock" here.
+    "PAYMENT_PROVIDERS": "none"
   },
   // Database: the Hyperdrive connection "ahadi-db" to Neon (query caching off).
   // localConnectionString is a placeholder the deploy tool insists on; the live site never uses it.

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
+import { providerEnabled } from '@/lib/payments';
 import { processWebhook } from '@/lib/services/payments';
 
 /**
@@ -8,7 +9,9 @@ import { processWebhook } from '@/lib/services/payments';
  */
 export async function POST(req: Request, __ctx: { params: Promise<{ provider: string }> }) {
   const params = await __ctx.params;
-  if (!['mock', 'zengapay', 'dpo'].includes(params.provider)) return NextResponse.json({ error: 'unknown' }, { status: 404 });
+  // Only a gateway that is switched on may talk to us. The test gateway's signature is public, so on a live site it
+  // must not be able to mark anything as paid.
+  if (!providerEnabled(params.provider)) return NextResponse.json({ error: 'unknown' }, { status: 404 });
   const raw = await req.text();
   try {
     const r = await processWebhook(await getDb(), params.provider, raw, req.headers);

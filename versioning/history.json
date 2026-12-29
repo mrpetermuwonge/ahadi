@@ -476,5 +476,19 @@
       "After a deployment, a page that asks for old files reloads itself once.",
       "Ready for the Android app file (APK): download page, link file for Android and steps in docs/android.md. The file itself still has to be built and signed by the owner."
     ]
+  },
+  {
+    "version": "1.35",
+    "date": "29 Dec 2026",
+    "title": "Ahadi is public at ahadipledges.com",
+    "code_saved": true,
+    "changes": [
+      "The site is open to everyone at ahadipledges.com. www and the old test address lead there.",
+      "Login codes go by email only and are no longer shown on screen, so all code limits are active.",
+      "Test payments are off. Closed a gap: the test gateway could have marked a pledge as paid on a public site.",
+      "Until ZengaPay is connected no page offers online payment: people choose the date they will give, the treasurer records the money, and the homepage, help answers, terms and privacy notice say so.",
+      "New contact details: ahadipledges@gmail.com and ahadipledges.com. Answers to Ahadi's emails go to that mailbox.",
+      "Ahadi staff get an email when an event asks to be shown on the homepage. Search engines are told to leave private pages alone."
+    ]
   }
 ]

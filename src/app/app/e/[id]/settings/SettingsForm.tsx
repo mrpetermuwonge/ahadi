@@ -19,7 +19,7 @@ interface Props {
 
 export function SettingsForm({ eventId, initial, homeStatus, sombre, plan, verification, phone }: Props) {
   const { t } = useT();
-  const { manual } = useAppConfig();
+  const { manual, payments } = useAppConfig();
   const router = useRouter();
   const [s, setS] = useState(initial);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null);
@@ -122,7 +122,7 @@ export function SettingsForm({ eventId, initial, homeStatus, sombre, plan, verif
         <h2 className="font-bold">{t('set.plan')}</h2>
         <p>{plan.hasPass ? t('set.passActive') : t('set.free', { n: plan.freeMax })}</p>
         {!manual && <p className="text-sm text-muted">{t('set.credits', { n: plan.credits })}</p>}
-        <fieldset>
+        {payments && <fieldset>
           <legend className="label">{t('set.payWith')}</legend>
           <div className="flex gap-2">
             {(['mtn', 'airtel', 'card'] as const).map((m) => (
@@ -132,8 +132,8 @@ export function SettingsForm({ eventId, initial, homeStatus, sombre, plan, verif
               </label>
             ))}
           </div>
-        </fieldset>
-        {!plan.hasPass && <button className="btn-accent w-full" disabled={busy} onClick={() => buy('buy-pass')}>{t('set.buyPass', { price: plan.passPrice })}</button>}
+        </fieldset>}
+        {payments && !plan.hasPass && <button className="btn-accent w-full" disabled={busy} onClick={() => buy('buy-pass')}>{t('set.buyPass', { price: plan.passPrice })}</button>}
         {!manual && <button className="btn-outline w-full" disabled={busy} onClick={() => buy('buy-credits')}>{t('set.buyCredits', { n: plan.bundleSize, price: plan.bundlePrice })}</button>}
       </section>
 

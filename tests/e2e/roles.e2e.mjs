@@ -225,6 +225,7 @@ export async function runRoleTests(BASE) {
     await page.goto(`/app/e/${id}/settings`);
     await page.waitForURL((u) => !u.pathname.endsWith('/settings'));
     await page.goto(`/app/e/${id}/ledger`);
+    await page.getByRole('button', { name: 'Record payment' }).waitFor({ timeout: 10_000 }).catch(() => {});
     expect(await page.getByRole('button', { name: 'Record payment' }).count() === 1, 'treasurer cannot record cash');
     expect((await post(page, `/api/events/${id}/settings`, { tipsEnabled: true })) === 403, 'settings API not refused');
   });
@@ -266,6 +267,7 @@ export async function runRoleTests(BASE) {
   await test('finance admin: money actions only', async (page) => {
     await login(page, FINANCE);
     await page.goto('/admin?tab=payments');
+    await page.getByRole('button', { name: 'Refund' }).first().waitFor({ timeout: 10_000 }).catch(() => {});
     expect(await page.getByRole('button', { name: 'Refund' }).count() > 0, 'no refund buttons');
     await page.goto('/admin?tab=events');
     expect(await page.getByRole('button', { name: 'Freeze' }).count() === 0, 'finance can freeze');
@@ -278,6 +280,7 @@ export async function runRoleTests(BASE) {
   await test('trust & safety admin: safety actions only', async (page) => {
     await login(page, TRUST);
     await page.goto('/admin?tab=events');
+    await page.getByRole('button', { name: 'Freeze' }).first().waitFor({ timeout: 10_000 }).catch(() => {});
     expect(await page.getByRole('button', { name: 'Freeze' }).count() > 0, 'no freeze buttons');
     await page.goto('/admin?tab=payments');
     expect(await page.getByRole('button', { name: 'Refund' }).count() === 0, 'trust can refund');

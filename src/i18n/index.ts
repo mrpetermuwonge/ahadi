@@ -11,12 +11,13 @@ export const isLocale = (l: unknown): l is Locale => typeof l === 'string' && l 
 
 export type T = (key: Key, vars?: Record<string, string | number>) => string;
 
-/** `manual`: use the wording for hand-sent messages (keys ending in ~m) where there is one. */
-export function makeT(locale: Locale, manual = false): T {
+/** `manual`: wording for hand-sent messages (keys ending in ~m). `off`: wording while online payment is not available (~off). */
+export function makeT(locale: Locale, manual = false, off = false): T {
   const d = DICTS[locale] ?? en;
   return (key, vars) => {
     const m = `${key}~m` as Key;
-    let s = (manual ? d[m] ?? en[m] : undefined) ?? d[key] ?? en[key] ?? (key.startsWith('err.') ? d['err.generic'] : key);
+    const o = `${key}~off` as Key;
+    let s = (off ? d[o] ?? en[o] : undefined) ?? (manual ? d[m] ?? en[m] : undefined) ?? d[key] ?? en[key] ?? (key.startsWith('err.') ? d['err.generic'] : key);
     if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
     return s;
   };

@@ -1,0 +1,12 @@
+User-agent: *
+Disallow: /admin
+Disallow: /app
+Disallow: /api/
+Disallow: /p/
+Disallow: /c/
+Disallow: /join/
+Disallow: /pay/
+Disallow: /r/
+Disallow: /my
+Allow: /api/og
+Allow: /api/files/

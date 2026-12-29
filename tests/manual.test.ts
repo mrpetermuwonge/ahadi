@@ -546,6 +546,35 @@ describe('withdrawal numbers and staff alerts', () => {
     await ask(b.id);
   });
 
+  it('without online payment nothing can be paid, and the test gateway can not mark anything as paid', async () => {
+    const { POST } = await import('@/app/api/webhooks/[provider]/route');
+    const { paymentsOn } = await import('@/lib/payments');
+    const e = await mkEvent(await mkUser('o@example.com'));
+    const p = await pledge(e.id, '0772111001', 50000);
+    const pay = await startPledgePayment(db, { pledgeToken: p.access_token, amount: 50000, method: 'mtn', phone: '+256772000999', coverFee: true, tip: 0, idempotencyKey: newId('k') });
+    const [tx] = await db.query(`SELECT * FROM mock_transactions WHERE reference=$1`, [pay.id]);
+    const { body, headers } = signedMockWebhook({ id: 'forged', kind: 'collection', reference: pay.id, ref: tx.ref, status: 'succeeded', amount: Number(tx.amount), currency: 'UGX' });
+    for (const providers of ['none', '', 'zengapay']) {
+      process.env.PAYMENT_PROVIDERS = providers;
+      expect(paymentsOn()).toBe(false);
+      const r = await POST(new Request('http://x/api/webhooks/mock', { method: 'POST', body, headers }), { params: Promise.resolve({ provider: 'mock' }) });
+      expect(r.status).toBe(404);
+      await expect(startPledgePayment(db, { pledgeToken: p.access_token, amount: 1000, method: 'mtn', phone: '+256772000999', coverFee: true, tip: 0, idempotencyKey: newId('k') })).rejects.toMatchObject({ code: 'no_provider' });
+    }
+    // A live site that forgot the setting has no payments either, instead of test ones.
+    delete process.env.PAYMENT_PROVIDERS;
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(paymentsOn()).toBe(false);
+    vi.unstubAllEnvs();
+    expect((await pledgeBalance(db, p.id)).paid).toBe(0);
+  });
+
+  it('staff are told when an event asks to be on the homepage', async () => {
+    const o = await mkUser('o@example.com');
+    await createEvent(db, o.id, { type: 'wedding', title: 'Homepage please', eventDate: null, targetAmount: null, story: '', coverFileId: null, details: {}, urgent: false, showOnHome: true });
+    expect((await db.query(`SELECT kind FROM admin_alerts`)).map((r) => r.kind)).toEqual(['home']);
+  });
+
   it('alerts close together become one email, and a failed one is kept for later', async () => {
     connectEmail();
     process.env.ADMIN_ALERT_EMAILS = 'boss@example.com';

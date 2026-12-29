@@ -1,20 +1,33 @@
-# Ahadi v1.34 – Changes
+# Ahadi v1.35 – Changes
 
-*29 Dec 2026 · Install the app and get updates*
+*29 Dec 2026 · Ahadi is public at ahadipledges.com*
 
-## Latest changes in this version (v1.34)
+## Latest changes in this version (v1.35)
 
-- Ahadi can be installed on the home screen: one tap on Android, two pictures to follow on iPhones. "Not now" hides the question for 14 days, and it never appears while someone logs in, pledges or pays. "Install app" stays in the footer.
-- Proper app icons and pictures, and a start page that suits everyone: my events when logged in, otherwise My pledges and Log in.
-- "A new version of Ahadi is ready" with Update now and Later. An update for security or money can be made required (versioning/app.json), but never interrupts someone who is pledging, paying or typing.
-- After a deployment, a page that asks for old files reloads itself once.
-- Ready for the Android app file (APK): download page, link file for Android and steps in docs/android.md. The file itself still has to be built and signed by the owner.
+- The site is open to everyone at ahadipledges.com. www and the old test address lead there.
+- Login codes go by email only and are no longer shown on screen, so all code limits are active.
+- Test payments are off. Closed a gap: the test gateway could have marked a pledge as paid on a public site.
+- Until ZengaPay is connected no page offers online payment: people choose the date they will give, the treasurer records the money, and the homepage, help answers, terms and privacy notice say so.
+- New contact details: ahadipledges@gmail.com and ahadipledges.com. Answers to Ahadi's emails go to that mailbox.
+- Ahadi staff get an email when an event asks to be shown on the homepage. Search engines are told to leave private pages alone.
 
 ---
 
 ## Earlier versions (for reference)
 
 Each section below happened in an earlier version, shown newest first.
+
+<!-- Changes made in v1.34 (29 Dec 2026) -->
+### v1.34 · 29 Dec 2026 · Install the app and get updates
+
+> Happened in **v1.34**, not in this version.
+
+- Ahadi can be installed on the home screen: one tap on Android, two pictures to follow on iPhones. "Not now" hides the question for 14 days, and it never appears while someone logs in, pledges or pays. "Install app" stays in the footer.
+- Proper app icons and pictures, and a start page that suits everyone: my events when logged in, otherwise My pledges and Log in.
+- "A new version of Ahadi is ready" with Update now and Later. An update for security or money can be made required (versioning/app.json), but never interrupts someone who is pledging, paying or typing.
+- After a deployment, a page that asks for old files reloads itself once.
+- Ready for the Android app file (APK): download page, link file for Android and steps in docs/android.md. The file itself still has to be built and signed by the owner.
+<!-- End of v1.34 -->
 
 <!-- Changes made in v1.33 (29 Dec 2026) -->
 ### v1.33 · 29 Dec 2026 · Email login, pledging without a login, and a to-do list for messages

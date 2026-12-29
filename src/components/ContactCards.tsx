@@ -14,7 +14,7 @@ export function ContactCards({ tone = 'light', labels }: { tone?: Tone; labels: 
     : 'bg-card hover:bg-brand-soft/40 ring-1 ring-line text-ink';
   const iconBox = tone === 'dark' ? 'bg-white/15 text-[#F6C76A]' : 'bg-brand-soft text-brand';
   return (
-    <ul className="grid gap-3">
+    <ul className="grid grid-cols-1 gap-3">
       {items.map((it) => (
         <li key={it.href}>
           <a href={it.href} target={it.href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer"
@@ -24,9 +24,9 @@ export function ContactCards({ tone = 'light', labels }: { tone?: Tone; labels: 
             </span>
             <span className="min-w-0">
               <span className={`block text-xs ${tone === 'dark' ? 'text-white/70' : 'text-muted'}`}>{it.label}</span>
-              <span className="block font-bold truncate">{it.value}</span>
+              <span className="block font-bold [overflow-wrap:anywhere]">{it.value}</span>
             </span>
-            <svg aria-hidden viewBox="0 0 24 24" className="w-4 h-4 ml-auto opacity-50 group-hover:translate-x-0.5 transition" fill="none" stroke="currentColor" strokeWidth="2"><path d="m9 6 6 6-6 6" /></svg>
+            <svg aria-hidden viewBox="0 0 24 24" className="w-4 h-4 shrink-0 ml-auto max-[399px]:hidden opacity-50 group-hover:translate-x-0.5 transition" fill="none" stroke="currentColor" strokeWidth="2"><path d="m9 6 6 6-6 6" /></svg>
           </a>
         </li>
       ))}

@@ -10,6 +10,7 @@ import { getSettings } from '../settings';
 import { localDate } from '../time';
 import { hasRole, normalizeEmail, roleFor, type Role } from './auth';
 import { manualMode } from '../mode';
+import { adminAlert } from './adminAlerts';
 import { can, permissionsFor, type Permission } from '../permissions';
 import { alertOwnerChanged, alertRoleChanged } from './committeeAlerts';
 
@@ -64,7 +65,15 @@ export async function createEvent(db: Db, userId: string, e: NewEvent) {
     if (e.coverFileId) await q.query('UPDATE files SET is_public=true WHERE id=$1 AND owner_user_id=$2', [e.coverFileId, userId]);
     await audit(q, { actor: userId, action: 'event.created', entityType: 'event', entityId: id, eventId: id, details: { type: e.type } });
     return row;
+  }).then(async (row) => {
+    if (e.showOnHome) await askForHome(db, row.id, settings.home_requires_approval);
+    return row;
   });
+}
+
+/** An event asked to be on the homepage: it waits in Admin → Events, and staff are told. */
+async function askForHome(db: Db, eventId: string, needsApproval: boolean) {
+  if (needsApproval) await adminAlert(db, { kind: 'home', key: `home:${eventId}:${localDate()}`, line: 'An event wants to be shown on the homepage', path: '/admin?tab=events' });
 }
 
 /** Load an event for a signed-in user, enforcing the role on the server. Throws if not allowed. */
@@ -352,6 +361,8 @@ export async function updateEventSettings(
         WHERE id=$1`,
       [eventId, s.showOnHome],
     );
+    const [now] = await db.query('SELECT show_on_home, home_approved FROM events WHERE id=$1', [eventId]);
+    if (now?.show_on_home && now.home_approved === null) await askForHome(db, eventId, (await getSettings(db)).home_requires_approval);
   }
   await audit(db, { actor, action: 'event.settings', entityType: 'event', entityId: eventId, eventId, details: s });
 }

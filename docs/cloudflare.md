@@ -35,8 +35,7 @@ On a bigger plan set `EMAIL_DAILY_LIMIT` in `wrangler.jsonc` to the new daily nu
 ## Continue with Google
 1. console.cloud.google.com → new project "Ahadi" → OAuth consent screen: External, app name Ahadi, your email.
 2. Credentials → Create credentials → OAuth client ID → Web application.
-3. Authorized redirect URI: `https://test.ahadipledges.com/api/auth/google/callback`
-   (add the public address the same way before going public).
+3. Authorized redirect URI: `https://ahadipledges.com/api/auth/google/callback`
 4. Put the client ID and client secret into the two Cloudflare secrets.
 
 ## Bot check (Turnstile)
@@ -59,14 +58,15 @@ database then never sleeps, so use a paid Neon plan.
 Every deployment has its own build id, so open apps offer "Update now" by themselves. To force an update for a security
 or money fix, raise `min` in `versioning/app.json` to the new version. Write the "what is new" line there too.
 
-## Testing on the locked site
-Cloudflare Access protects `test.ahadipledges.com`. A pledger or committee member who should open a private link there
-must first be allowed in Access (Zero Trust → Access → Applications → Ahadi test site → policy).
+## The site is public
+`ahadipledges.com` has been open to everyone since v1.35. **Every push to `main` changes the live site**, so run all tests
+first. `www` and the old test address lead to it.
 
-## Before real users
+## Checklist for a public site
 - `OTP_SHOW_ON_SCREEN` must be `false` on a public address: when it is on, anyone can log in as anyone. Switch it off only
   after an email code has really arrived.
 - Email, Google and Turnstile keys are in place (Admin → System → Setup is all green).
-- Real payments are connected and `mock` is removed from `PAYMENT_PROVIDERS`.
+- `PAYMENT_PROVIDERS` never contains `mock`. It is `none` until ZengaPay is connected; pages then say that money goes to the
+  treasurer. With a real provider the payment pages and texts come back by themselves.
 - Repeat on the live site: many code requests are stopped; a phone number gives no admin access; "Ask for my link" answers
   the same for any number; the person who typed a pledge can not confirm it; a withdrawal to an unchecked number is refused.

@@ -26,7 +26,7 @@ const today = () => new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0
 /** Three short screens: 1) how much 2) who and when 3) check. No account, no code, no password. */
 export function PledgeFlowManual({ event, quickAmounts, fee, tips }: PledgeFlowProps) {
   const { t, locale } = useT();
-  const { siteKey } = useAppConfig();
+  const { siteKey, payments } = useAppConfig();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -44,7 +44,9 @@ export function PledgeFlowManual({ event, quickAmounts, fee, tips }: PledgeFlowP
   useEffect(() => { if (open) heading.current?.focus(); }, [open, step, done, duplicate]);
 
   const amount = Number(digits(d.amount)) || 0;
-  const payNow = d.plan === 'now' ? amount : d.plan === 'part' ? Math.min(Number(digits(d.partAmount)) || 0, amount) : 0;
+  // Without online payment every pledge is a promise with a date; the treasurer records the money.
+  const plan = payments ? d.plan : 'later';
+  const payNow = plan === 'now' ? amount : plan === 'part' ? Math.min(Number(digits(d.partAmount)) || 0, amount) : 0;
   const q = computeQuote(payNow, fee, d.pay);
 
   function start() {
@@ -60,8 +62,8 @@ export function PledgeFlowManual({ event, quickAmounts, fee, tips }: PledgeFlowP
     e.preventDefault();
     if (d.name.trim().length < 2) return setError('invalid_name');
     if (digits(d.phone).length < 9) return setError('invalid_phone');
-    if (d.plan !== 'now' && !d.dueDate) return setError('due_date_required');
-    if (d.plan === 'part' && (payNow <= 0 || payNow >= amount)) return setError('invalid_amount');
+    if (plan !== 'now' && !d.dueDate) return setError('due_date_required');
+    if (plan === 'part' && (payNow <= 0 || payNow >= amount)) return setError('invalid_amount');
     setError(null);
     set({ phone: tidyPhone(d.phone), key: d.key || newIdempotencyKey(), pay: { ...d.pay, payPhone: d.pay.payPhone || d.phone, method: detectNetwork(d.phone) ?? d.pay.method } });
     setStep(3);
@@ -77,7 +79,7 @@ export function PledgeFlowManual({ event, quickAmounts, fee, tips }: PledgeFlowP
     try {
       const r = await apiSend<{ token: string }>('/api/pledges', {
         eventId: event.id, name: d.name, phone: d.phone, amount, message: d.message || null, anonymous: d.anonymous,
-        payPlan: d.plan, dueDate: d.plan === 'now' ? null : d.dueDate, consent: d.consent, locale, requestKey: d.key, human,
+        payPlan: plan, dueDate: plan === 'now' ? null : d.dueDate, consent: d.consent, locale, requestKey: d.key, human,
       }, { onQueued: () => setQueued(true) });
       setQueued(false);
       setRound((n) => n + 1); // a bot-check token works once
@@ -194,7 +196,7 @@ export function PledgeFlowManual({ event, quickAmounts, fee, tips }: PledgeFlowP
               <input type="checkbox" className="w-5 h-5" checked={d.anonymous} onChange={(e) => set({ anonymous: e.target.checked })} />
               <span>{t('pf.anonymous')}</span>
             </label>
-            <fieldset>
+            {payments && <fieldset>
               <legend className="label">{t('pf.when')}</legend>
               <div className="grid gap-2">
                 {(['later', 'now', 'part'] as const).map((p) => (
@@ -204,17 +206,18 @@ export function PledgeFlowManual({ event, quickAmounts, fee, tips }: PledgeFlowP
                   </label>
                 ))}
               </div>
-            </fieldset>
-            {d.plan === 'part' && (
+            </fieldset>}
+            {plan === 'part' && (
               <div>
                 <label htmlFor="pf-part" className="label">{t('pf.partAmount')}</label>
                 <input id="pf-part" className="input font-bold" inputMode="numeric" value={withCommas(d.partAmount)} onChange={(e) => set({ partAmount: digits(e.target.value) })} />
               </div>
             )}
-            {d.plan !== 'now' && (
+            {plan !== 'now' && (
               <div>
                 <label htmlFor="pf-due" className="label">{t('pf.dueDate')}</label>
                 <input id="pf-due" type="date" className="input" min={today()} value={d.dueDate} onChange={(e) => set({ dueDate: e.target.value })} />
+                {!payments && <p className="hint">{t('off.how')}</p>}
               </div>
             )}
             {failed}

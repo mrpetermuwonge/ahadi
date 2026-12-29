@@ -150,8 +150,8 @@ export default async function Landing() {
             style={{ background: 'linear-gradient(135deg, #0D5C54 0%, #0A4740 60%, #7a5a1c 130%)' }}>
             <div aria-hidden className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[#F6C76A]/20 blur-3xl" />
             <div aria-hidden className="pointer-events-none absolute -bottom-28 -left-20 w-80 h-80 rounded-full bg-white/10 blur-3xl" />
-            <div className="relative grid md:grid-cols-[1fr,1.1fr] gap-8 p-6 sm:p-10">
-              <div className="flex flex-col">
+            <div className="relative grid grid-cols-1 md:grid-cols-[1fr,1.1fr] gap-8 p-4 min-[400px]:p-6 sm:p-10">
+              <div className="flex flex-col min-w-0">
                 <span className="inline-flex w-fit items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide uppercase text-[#F6C76A]">
                   <span className="relative flex w-2 h-2"><span className="absolute inline-flex h-full w-full rounded-full bg-[#F6C76A] opacity-75 motion-safe:animate-ping" /><span className="relative inline-flex w-2 h-2 rounded-full bg-[#F6C76A]" /></span>
                   {t('ct.kicker')}
@@ -166,7 +166,7 @@ export default async function Landing() {
                   <Link href="/help" className="rounded-full bg-[#F6C76A] text-[#0A4740] px-3 py-1.5 text-sm font-semibold">{t('ct.faq')} →</Link>
                 </div>
               </div>
-              <div className="text-ink"><ContactForm /></div>
+              <div className="text-ink min-w-0"><ContactForm /></div>
             </div>
           </div>
         </section>

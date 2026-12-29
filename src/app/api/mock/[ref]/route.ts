@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getDb } from '@/lib/db';
+import { providerEnabled } from '@/lib/payments';
 import { signedMockWebhook } from '@/lib/payments/mock';
 import { processWebhook } from '@/lib/services/payments';
 import { api, jsonError } from '@/lib/web';
@@ -14,7 +15,7 @@ const Body = z.object({ outcome: z.enum(['success', 'fail', 'timeout', 'duplicat
  */
 export const POST = api(async (req, __ctx: { params: Promise<{ ref: string }> }) => {
   const params = await __ctx.params;
-  if (!(process.env.PAYMENT_PROVIDERS || 'mock').split(',').includes('mock')) return jsonError('not_found', 404);
+  if (!providerEnabled('mock')) return jsonError('not_found', 404);
   const { outcome } = Body.parse(await req.json());
   const db = await getDb();
   const [tx] = await db.query(`SELECT * FROM mock_transactions WHERE ref=$1 AND kind='collection'`, [params.ref]);
