@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAppConfig, useT } from '@/components/I18n';
 import { Alert } from '@/components/Ui';
@@ -17,7 +17,8 @@ const CODE_MS = 10 * 60_000;
 const RESEND_SECONDS = 30;
 
 /**
- * Login for people who run events: Google, or a 6-digit code by email. Phone login appears only when a WhatsApp or
+ * Login for people who run events: Google, or email and password. A 6-digit code by email follows on a new device or
+ * after some idle days, and replaces the password the first time or when it is forgotten. Phone login appears only when a WhatsApp or
  * SMS service is connected (PHONE_MESSAGES=automatic).
  */
 export function LoginForm({ next, google, emailReady, initialError }: { next: string | null; google: boolean; emailReady: boolean; initialError: string | null }) {
@@ -26,6 +27,9 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
   const [kind, setKind] = useState<Kind>(manual ? 'email' : 'phone');
   const [step, setStep] = useState<Step>(manual ? 'enter' : 'choose');
   const [value, setValue] = useState('');
+  const [password, setPassword] = useState('');
+  /** The code is for the first login or a forgotten password: the next page asks for a new password. */
+  const [fresh, setFresh] = useState(false);
   const [code, setCode] = useState('');
   const [sent, setSent] = useState<Sent | null>(null);
   const [shared, setShared] = useState(false);
@@ -34,6 +38,7 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
   const [human, setHuman] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const [wait, setWait] = useState(0);
+  const emailBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     try {
@@ -42,6 +47,7 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
         setKind(w.kind === 'phone' ? 'phone' : 'email');
         setSent({ identifier: w.identifier, channel: w.channel });
         setShared(!!w.shared);
+        setFresh(!!w.fresh);
         setStep('code');
       }
     } catch { /* storage blocked: start from the beginning */ }
@@ -54,7 +60,33 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
 
   const forgetWaiting = () => { try { localStorage.removeItem(WAITING); } catch { /* nothing stored */ } };
 
-  async function send(to: string) {
+  /** The code is on its way: show the code box, also after switching to the email app and back. */
+  function codeSent(s: Sent, isFresh: boolean) {
+    setSent(s);
+    setFresh(isFresh);
+    setCode('');
+    setPassword('');
+    setStep('code');
+    setWait(RESEND_SECONDS);
+    try {
+      localStorage.setItem(WAITING, JSON.stringify({ kind, identifier: s.identifier, channel: s.channel, shared, fresh: isFresh, at: Date.now() }));
+    } catch { /* storage blocked */ }
+  }
+
+  async function withPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const r = await apiSend<Sent & { redirect?: string }>('/api/auth/password', { email: value, password, shared, locale, human, next });
+    setRound((n) => n + 1);
+    if (r.ok && r.data.redirect) { window.location.href = r.data.redirect; return; }
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    codeSent(r.data, false);
+  }
+
+  async function send(to: string, isFresh = fresh) {
     if (busy) return;
     setBusy(true);
     setError(null);
@@ -62,13 +94,7 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
     setBusy(false);
     setRound((n) => n + 1); // a bot-check token works once
     if (!r.ok) return setError(r.error);
-    setSent(r.data);
-    setCode('');
-    setStep('code');
-    setWait(RESEND_SECONDS);
-    try {
-      localStorage.setItem(WAITING, JSON.stringify({ kind, identifier: r.data.identifier, channel: r.data.channel, shared, at: Date.now() }));
-    } catch { /* storage blocked */ }
+    codeSent(r.data, isFresh);
   }
 
   async function verify(e: React.FormEvent) {
@@ -76,7 +102,7 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
     if (!sent) return;
     setBusy(true);
     setError(null);
-    const r = await apiSend<{ redirect: string }>('/api/auth/verify', { kind, value: sent.identifier, code, intent: next ? 'organizer' : 'auto', next, shared });
+    const r = await apiSend<{ redirect: string }>('/api/auth/verify', { kind, value: sent.identifier, code, intent: next ? 'organizer' : 'auto', next, shared, newPassword: fresh });
     if (!r.ok) {
       setBusy(false);
       return setError(r.error);
@@ -140,21 +166,35 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
             {kind === 'email' && !emailReady ? (
               <Alert kind="warn">{t(google ? 'login.noEmailUseGoogle' : 'err.email_not_set_up')}</Alert>
             ) : (
-              <form onSubmit={(e) => { e.preventDefault(); void send(value); }} className="space-y-4">
+              <form onSubmit={kind === 'email' ? withPassword : (e) => { e.preventDefault(); void send(value); }} className="space-y-4">
                 <div>
                   <label htmlFor="ident" className="label">{t(kind === 'phone' ? 'login.phone' : 'login.email')}</label>
                   {kind === 'phone' ? (
                     <input id="ident" className="input text-lg" inputMode="tel" autoComplete="tel" placeholder="0772 123 456"
                       value={value} onChange={(e) => setValue(e.target.value)} onBlur={(e) => setValue(tidyPhone(e.target.value))} required autoFocus />
                   ) : (
-                    <input id="ident" type="email" className="input text-lg" inputMode="email" autoComplete="email" placeholder="name@gmail.com"
+                    <input id="ident" ref={emailBox} type="email" name="email" className="input text-lg" inputMode="email" autoComplete="username" placeholder="name@gmail.com"
                       value={value} onChange={(e) => setValue(e.target.value)} required />
                   )}
-                  <p className="hint">{t(kind === 'phone' ? 'login.phoneHint' : 'login.emailHint')}</p>
+                  {kind === 'phone' && <p className="hint">{t('login.phoneHint')}</p>}
                 </div>
+                {kind === 'email' && (
+                  <div>
+                    <label htmlFor="password" className="label">{t('pw.label')}</label>
+                    <input id="password" name="password" type="password" className="input text-lg" autoComplete="current-password" maxLength={128}
+                      value={password} onChange={(e) => setPassword(e.target.value)} required />
+                  </div>
+                )}
                 {sharedBox}
                 <HumanCheck onToken={setHuman} round={round} />
-                <button className="btn-primary w-full" disabled={busy || (!!siteKey && !human)}>{busy ? t('a.loading') : t('login.sendCode')}</button>
+                <button className="btn-primary w-full" disabled={busy || (!!siteKey && !human)}>{busy ? t('a.loading') : t(kind === 'email' ? 'a.login' : 'login.sendCode')}</button>
+                {kind === 'email' && (
+                  <div className="border-t border-line pt-4">
+                    <p className="text-sm text-muted">{t('login.firstOrForgot')}</p>
+                    <button type="button" className="btn-outline w-full mt-2" disabled={busy || (!!siteKey && !human)}
+                      onClick={() => { if (emailBox.current?.reportValidity()) void send(value, true); }}>{t('login.emailCode')}</button>
+                  </div>
+                )}
               </form>
             )}
             {!manual && <button type="button" className="btn-ghost w-full" onClick={back}>{t('login.changeMethod')}</button>}

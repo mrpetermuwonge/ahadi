@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS = {
   otp_min_gap_seconds: 30, // wait between two codes to the same number
   otp_max_per_10min: 10, // codes per number per 10 minutes
   otp_max_per_day: 40, // codes per number per 24 hours
+  login_idle_days: 3, // not used for this many days: log in again, with a code by email (1 to 30)
   home_requires_approval: true, // events asked for the homepage slideshow wait for an admin
   home_max_events: 12,
 };

@@ -1,8 +1,25 @@
-# Ahadi v1.35 – Changes
+# Ahadi v1.36 – Changes
 
-*29 Dec 2026 · Ahadi is public at ahadipledges.com*
+*30 Dec 2026 · Email and password login, and a slideshow that keeps sliding*
 
-## Latest changes in this version (v1.35)
+## Latest changes in this version (v1.36)
+
+- Organizers, committee members and Ahadi staff log in with email and password. The first time they get a code by email and then choose a password.
+- A code is still asked on a new phone or computer, on a shared phone, and after 3 days without use. The number of days can be changed in Admin → Settings (1 to 30).
+- "Email me a code" also replaces a forgotten password. A password is created or changed in My account; that needs a fresh code, logs out other devices and sends the owner an email.
+- Passwords are stored only in a scrambled form that cannot be read back. After 10 tries in 15 minutes the password is refused for a while; the code by email still works.
+- The homepage slideshow keeps going round without stopping at the end, on phones and computers, and goes on after a touch. Events still need approval in Admin → Events.
+
+---
+
+## Earlier versions (for reference)
+
+Each section below happened in an earlier version, shown newest first.
+
+<!-- Changes made in v1.35 (29 Dec 2026) -->
+### v1.35 · 29 Dec 2026 · Ahadi is public at ahadipledges.com
+
+> Happened in **v1.35**, not in this version.
 
 - The site is open to everyone at ahadipledges.com. www and the old test address lead there.
 - Login codes go by email only and are no longer shown on screen, so all code limits are active.
@@ -10,12 +27,7 @@
 - Until ZengaPay is connected no page offers online payment: people choose the date they will give, the treasurer records the money, and the homepage, help answers, terms and privacy notice say so.
 - New contact details: ahadipledges@gmail.com and ahadipledges.com. Answers to Ahadi's emails go to that mailbox.
 - Ahadi staff get an email when an event asks to be shown on the homepage. Search engines are told to leave private pages alone.
-
----
-
-## Earlier versions (for reference)
-
-Each section below happened in an earlier version, shown newest first.
+<!-- End of v1.35 -->
 
 <!-- Changes made in v1.34 (29 Dec 2026) -->
 ### v1.34 · 29 Dec 2026 · Install the app and get updates

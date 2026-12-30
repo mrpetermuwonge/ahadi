@@ -26,12 +26,14 @@ const TABS: { id: string; kinds: string[]; color: FolderTab['color'] }[] = [
   { id: 'faith', kinds: ['faith', 'nonprofit'], color: 'rose' },
   { id: 'org', kinds: ['company', 'school'], color: 'amber' },
 ];
-const INTERVAL_MS = 5000;
+const INTERVAL_MS = 4000;
+const GAP = 12; // gap-3 between cards
 
 /**
  * Homepage showcase: folder tabs (who is organising) over an auto-advancing slideshow.
  * Swipe or scroll on phones (CSS scroll-snap, no library), arrows and dots on larger screens.
- * Pauses on hover, focus or touch; never moves on its own if the device asks for reduced motion.
+ * It keeps going round: when there are more events than fit, the first cards are repeated after the last one, and the
+ * track jumps back unseen once it reaches them. Pauses on hover, focus or while a finger is on it; never moves on its own if the device asks for reduced motion.
  */
 export function FeaturedEvents({ slides }: { slides: Slide[] }) {
   const { t } = useT();
@@ -39,7 +41,10 @@ export function FeaturedEvents({ slides }: { slides: Slide[] }) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [hold, setHold] = useState(false);
+  const [clones, setClones] = useState(0);
   const track = useRef<HTMLDivElement>(null);
+  const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const release = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const shown = useMemo(() => {
     const def = TABS.find((x) => x.id === tab)!;
@@ -53,26 +58,57 @@ export function FeaturedEvents({ slides }: { slides: Slide[] }) {
     count: x.kinds.length ? slides.filter((s) => x.kinds.includes(s.organizerKind)).length : slides.length,
   }));
 
-  const goTo = useCallback((i: number) => {
+  /** Width of one card plus the gap, and how many cards fit at once. */
+  const measure = () => {
     const el = track.current;
-    if (!el || shown.length === 0) return;
-    const n = (i + shown.length) % shown.length;
-    const card = el.children[n] as HTMLElement | undefined;
-    if (card) el.scrollTo({ left: card.offsetLeft - el.offsetLeft, behavior: 'smooth' });
-    setIndex(n);
+    const card = el?.children[0] as HTMLElement | undefined;
+    if (!el || !card) return null;
+    const step = card.getBoundingClientRect().width + GAP;
+    return { el, step, fit: Math.ceil((el.clientWidth + GAP) / step - 0.05) };
+  };
+
+  // Repeat the first cards only when there are more events than fit on this screen.
+  useEffect(() => {
+    const check = () => { const m = measure(); setClones(m && shown.length > m.fit ? m.fit : 0); };
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
   }, [shown.length]);
 
-  // Keep the dots in step when the user swipes by hand.
+  const moves = clones > 0;
+  const n = shown.length;
+
+  /** dir 1 = next, -1 = back. Always moves on in the same direction, round and round. */
+  const step = useCallback((dir: 1 | -1) => {
+    const m = measure();
+    if (!m || !moves) return;
+    let at = Math.round(m.el.scrollLeft / m.step);
+    if (dir === 1 && at >= n) { at -= n; m.el.scrollTo({ left: at * m.step, behavior: 'instant' }); }
+    if (dir === -1 && at <= 0) { at += n; m.el.scrollTo({ left: at * m.step, behavior: 'instant' }); }
+    m.el.scrollTo({ left: (at + dir) * m.step, behavior: 'smooth' });
+  }, [moves, n]);
+  const goTo = (i: number) => { const m = measure(); m?.el.scrollTo({ left: i * m.step, behavior: 'smooth' }); };
+
+  // Keep the dots in step (also when swiped by hand), and jump back from a repeated card once the track is still.
   const onScroll = () => {
-    const el = track.current;
-    if (!el) return;
-    const w = (el.children[0] as HTMLElement | undefined)?.offsetWidth ?? 1;
-    setIndex(Math.min(shown.length - 1, Math.round(el.scrollLeft / (w + 12))));
+    const m = measure();
+    if (!m || n === 0) return;
+    setIndex(Math.round(m.el.scrollLeft / m.step) % n);
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      const at = Math.round(m.el.scrollLeft / m.step);
+      if (at >= n) m.el.scrollTo({ left: (at - n) * m.step, behavior: 'instant' });
+    }, 200);
   };
+
+  // A finger on the cards stops them; they go on again shortly after it is lifted.
+  const touchStart = () => { clearTimeout(release.current); setHold(true); };
+  const touchEnd = () => { clearTimeout(release.current); release.current = setTimeout(() => setHold(false), 2500); };
+  useEffect(() => () => { clearTimeout(settle.current); clearTimeout(release.current); }, []);
 
   useEffect(() => {
     setIndex(0);
-    track.current?.scrollTo({ left: 0 });
+    track.current?.scrollTo({ left: 0, behavior: 'instant' });
   }, [tab]);
 
   useEffect(() => {
@@ -81,10 +117,10 @@ export function FeaturedEvents({ slides }: { slides: Slide[] }) {
   }, []);
 
   useEffect(() => {
-    if (!playing || hold || shown.length < 2) return;
-    const id = setInterval(() => goTo(index + 1), INTERVAL_MS);
+    if (!playing || hold || !moves) return;
+    const id = setInterval(() => { if (!document.hidden) step(1); }, INTERVAL_MS);
     return () => clearInterval(id);
-  }, [playing, hold, index, shown.length, goTo]);
+  }, [playing, hold, moves, step]);
 
   if (slides.length === 0) return null;
 
@@ -95,13 +131,13 @@ export function FeaturedEvents({ slides }: { slides: Slide[] }) {
           <h2 className="text-2xl font-bold">{t('home.title')}</h2>
           <p className="text-muted">{t('home.sub')}</p>
         </div>
-        {shown.length > 1 && (
+        {moves && (
           <div className="hidden sm:flex gap-2 shrink-0">
             <button type="button" className="btn-outline min-h-[40px] px-3" aria-label={playing ? t('home.pause') : t('home.play')} onClick={() => setPlaying(!playing)}>
               {playing ? '❚❚' : '▶'}
             </button>
-            <button type="button" className="btn-outline min-h-[40px] px-3" aria-label={t('home.prev')} onClick={() => goTo(index - 1)}>←</button>
-            <button type="button" className="btn-outline min-h-[40px] px-3" aria-label={t('home.next')} onClick={() => goTo(index + 1)}>→</button>
+            <button type="button" className="btn-outline min-h-[40px] px-3" aria-label={t('home.prev')} onClick={() => step(-1)}>←</button>
+            <button type="button" className="btn-outline min-h-[40px] px-3" aria-label={t('home.next')} onClick={() => step(1)}>→</button>
           </div>
         )}
       </div>
@@ -114,22 +150,27 @@ export function FeaturedEvents({ slides }: { slides: Slide[] }) {
             <div
               ref={track}
               onScroll={onScroll}
-              onMouseEnter={() => setHold(true)}
-              onMouseLeave={() => setHold(false)}
-              onFocus={() => setHold(true)}
+              onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHold(true); }}
+              onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHold(false); }}
+              onFocus={(e) => { if (e.target.matches(':focus-visible')) setHold(true); }}
               onBlur={() => setHold(false)}
-              onTouchStart={() => setHold(true)}
-              className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              onTouchStart={touchStart}
+              onTouchEnd={touchEnd}
+              onTouchCancel={touchEnd}
+              className="flex gap-3 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               aria-live={playing && !hold ? 'off' : 'polite'}
             >
-              {shown.map((s, i) => {
+              {[...shown, ...shown.slice(0, clones)].map((s, i) => {
+                const copy = i >= n;
                 return (
                   <a
-                    key={s.slug}
+                    key={copy ? `${s.slug}-copy` : s.slug}
                     href={`/e/${s.slug}`}
+                    aria-hidden={copy || undefined}
+                    tabIndex={copy ? -1 : undefined}
                     role="group"
                     aria-roledescription="slide"
-                    aria-label={t('home.slide', { n: i + 1, total: shown.length })}
+                    aria-label={t('home.slide', { n: (i % n) + 1, total: n })}
                     className={`${TONE[s.type] ?? ''} snap-start shrink-0 w-[85%] sm:w-[calc(50%-6px)] lg:w-[calc(33.333%-8px)] card overflow-hidden tap hover:shadow-lg transition-shadow`}
                   >
                     {s.coverFileId ? (
@@ -164,7 +205,7 @@ export function FeaturedEvents({ slides }: { slides: Slide[] }) {
                 );
               })}
             </div>
-            {shown.length > 1 && (
+            {moves && (
               <div className="flex justify-center gap-1.5 mt-3">
                 {shown.map((s, i) => (
                   <button key={s.slug} type="button" aria-label={t('home.slide', { n: i + 1, total: shown.length })} aria-current={i === index}

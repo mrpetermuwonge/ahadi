@@ -490,5 +490,18 @@
       "New contact details: ahadipledges@gmail.com and ahadipledges.com. Answers to Ahadi's emails go to that mailbox.",
       "Ahadi staff get an email when an event asks to be shown on the homepage. Search engines are told to leave private pages alone."
     ]
+  },
+  {
+    "version": "1.36",
+    "date": "30 Dec 2026",
+    "title": "Email and password login, and a slideshow that keeps sliding",
+    "code_saved": true,
+    "changes": [
+      "Organizers, committee members and Ahadi staff log in with email and password. The first time they get a code by email and then choose a password.",
+      "A code is still asked on a new phone or computer, on a shared phone, and after 3 days without use. The number of days can be changed in Admin → Settings (1 to 30).",
+      "\"Email me a code\" also replaces a forgotten password. A password is created or changed in My account; that needs a fresh code, logs out other devices and sends the owner an email.",
+      "Passwords are stored only in a scrambled form that cannot be read back. After 10 tries in 15 minutes the password is refused for a while; the code by email still works.",
+      "The homepage slideshow keeps going round without stopping at the end, on phones and computers, and goes on after a touch. Events still need approval in Admin → Events."
+    ]
   }
 ]

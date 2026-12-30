@@ -162,7 +162,7 @@ export async function runRoleTests(BASE) {
       await page.goto('/login');
       await page.getByLabel('Email').fill(ORGANIZER);
       if (shared) await page.getByLabel(/This is a shared phone/).check();
-      await page.getByRole('button', { name: 'Send code' }).click();
+      await page.getByRole('button', { name: 'Email me a code' }).click();
       const code = (await page.locator('text=/Test code/').first().innerText()).match(/(\d{6})/)[1];
       if (shared) await page.reload(); // like coming back from the email app
       await page.getByLabel('Enter the 6-digit code').fill(code);
@@ -175,6 +175,39 @@ export async function runRoleTests(BASE) {
       await page.goto('/app');
       await page.waitForURL(shared ? /\/login/ : /\/app$/);
     }
+  });
+
+  await test('password: chosen after the first code, enough on this browser, code on a new one, wrong one refused', async (page) => {
+    const email = `pw${Date.now()}@example.com`;
+    const testCode = async (p) => (await p.locator('text=/Test code/').first().innerText()).match(/(\d{6})/)[1];
+    await page.goto('/login?next=/app/account');
+    await page.getByRole('button', { name: 'Email me a code' }).click();
+    expect(!(await page.locator('text=/Test code/').count()), 'code sent without an email address');
+    await page.getByLabel('Email').fill(email);
+    await page.getByRole('button', { name: 'Email me a code' }).click();
+    await page.getByLabel('Enter the 6-digit code').fill(await testCode(page));
+    await page.locator('form button.btn-primary').click();
+    await page.waitForURL(/account\/password/);
+    await page.getByLabel('New password').fill('password123');
+    await page.getByRole('button', { name: 'Save password' }).click();
+    await page.getByText('too easy to guess').waitFor();
+    await page.getByLabel('New password').fill('three blue goats');
+    await page.getByRole('button', { name: 'Save password' }).click();
+    await page.waitForURL(/\/app\/account$/);
+    await page.getByRole('link', { name: 'Change password' }).waitFor();
+    const logIn = async (p, pw) => { await p.goto('/login'); await p.getByLabel('Email').fill(email); await p.locator('#password').fill(pw); await p.locator('form button.btn-primary').click(); };
+    await post(page, '/api/auth/logout', {});
+    await logIn(page, 'not this one');
+    await page.getByText('The email or password is not right').waitFor();
+    await logIn(page, 'three blue goats');
+    await page.waitForURL(/\/app$/);
+    const other = await page.context().browser().newContext({ baseURL: new URL(page.url()).origin });
+    const p2 = await other.newPage();
+    await logIn(p2, 'three blue goats');
+    await p2.getByLabel('Enter the 6-digit code').fill(await testCode(p2));
+    await p2.locator('form button.btn-primary').click();
+    await p2.waitForURL(/\/app$/);
+    await other.close();
   });
 
   await test('organizer: all tabs, exports; no cash form because the event has a treasurer', async (page) => {

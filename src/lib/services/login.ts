@@ -1,6 +1,7 @@
 import type { Db } from '../db';
 import { consumeCode, parseIdentifier, signInUser, type IdKind } from './auth';
 import { openPledgerSession } from './pledgerAccess';
+import { trustDevice } from './passwords';
 
 /**
  * One login for everyone. After the code, the number decides where the person lands:
@@ -29,12 +30,12 @@ export async function rolesForPhone(db: Db, phone: string): Promise<NumberRoles>
 }
 
 export type LoginResult =
-  | { portal: 'organizer'; sessionToken: string; redirect: string }
+  | { portal: 'organizer'; sessionToken: string; deviceToken: string | null; redirect: string }
   | { portal: 'pledger'; pledgerToken: string; redirect: string };
 
 export async function smartLogin(
   db: Db,
-  a: { kind: IdKind; value: string; code: string; intent: 'auto' | 'organizer'; next?: string | null; shared?: boolean },
+  a: { kind: IdKind; value: string; code: string; intent: 'auto' | 'organizer'; next?: string | null; shared?: boolean; newPassword?: boolean },
 ): Promise<LoginResult> {
   const identifier = parseIdentifier(a.kind, a.value);
   await consumeCode(db, identifier, a.code, 'login');
@@ -44,6 +45,13 @@ export async function smartLogin(
       return { portal: 'pledger', pledgerToken: await openPledgerSession(db, identifier), redirect: '/my' };
     }
   }
-  const { token } = await signInUser(db, a.kind, identifier, { shared: a.shared });
-  return { portal: 'organizer', sessionToken: token, redirect: a.next ?? '/app' };
+  const { token, userId } = await signInUser(db, a.kind, identifier, { shared: a.shared });
+  const deviceToken = a.shared || a.kind !== 'email' ? null : await trustDevice(db, userId, token);
+  let redirect = a.next ?? '/app';
+  if (a.kind === 'email') {
+    // First login, or "forgot my password": choose a password before going on.
+    const [has] = await db.query('SELECT 1 AS yes FROM user_passwords WHERE user_id=$1', [userId]);
+    if (!has || a.newPassword) redirect = `/app/account/password?next=${encodeURIComponent(redirect)}`;
+  }
+  return { portal: 'organizer', sessionToken: token, deviceToken, redirect };
 }

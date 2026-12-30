@@ -21,6 +21,8 @@ async function main() {
     if (u.email === email) return;
     await q.query('UPDATE users SET email=$2, email_verified_at=NULL, google_sub=NULL WHERE id=$1', [u.id, email]);
     await q.query('DELETE FROM sessions WHERE user_id=$1', [u.id]);
+    await q.query('DELETE FROM trusted_devices WHERE user_id=$1', [u.id]);
+    await q.query('DELETE FROM user_passwords WHERE user_id=$1', [u.id]);
     await audit(q, { actor: null, action: 'account.email_set', entityType: 'user', entityId: u.id, details: { via: 'command', before: u.email ?? null, after: email } });
   });
   console.log(`Done. Log in with ${email}.`);

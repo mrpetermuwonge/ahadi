@@ -18,6 +18,7 @@ export async function runRetention(db: Db) {
   const r = {
     otpCodes: await n(`DELETE FROM otp_codes WHERE created_at < now() - interval '${RETENTION.otpCodesDays} days'`),
     sessions: await n(`DELETE FROM sessions WHERE expires_at < now() - interval '${RETENTION.expiredSessionsDays} days'`),
+    trustedDevices: await n(`DELETE FROM trusted_devices WHERE verified_at < now() - interval '31 days' OR last_seen_at < now() - interval '31 days'`),
     pledgerVisits: await n(`DELETE FROM pledger_devices WHERE expires_at < now() - interval '${RETENTION.pledgerVisitsDays} days'`),
     oauthStates: await n(`DELETE FROM oauth_states WHERE expires_at < now() - interval '${RETENTION.oauthStatesDays} days'`),
     messageBodies: await n(`UPDATE messages_log SET body='[removed after ${RETENTION.messageBodiesDays} days]'

@@ -33,6 +33,7 @@ export async function setAdminRole(db: Db, actor: string, raw: string, role: Adm
     await q.query(`UPDATE users SET is_admin=$2, admin_role=$3 WHERE id=$1`, [u.id, !!role, role]);
     // A role change takes effect at once: their current sessions end, so they log in again with the new rights.
     await q.query(`DELETE FROM sessions WHERE user_id=$1`, [u.id]);
+    await q.query(`DELETE FROM trusted_devices WHERE user_id=$1`, [u.id]);
     await audit(q, { actor, action: role ? 'admin.role_set' : 'admin.role_removed', entityType: 'user', entityId: u.id, details: { login: id, before: u.admin_role ?? null, after: role } });
     return u.id as string;
   });

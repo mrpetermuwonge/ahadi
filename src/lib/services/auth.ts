@@ -7,7 +7,7 @@ import { normalizePhone } from '../phone';
 import { sendSms, fillTemplate } from '../sms';
 import { codeEmailHtml, emailProviderName, sendEmail, sendWhatsAppCode, whatsappProviderName } from '../channels';
 import { audit } from '../audit';
-import { getSettings } from '../settings';
+import { DEFAULT_SETTINGS, getSettings } from '../settings';
 import { PRIVACY_VERSION } from '../privacy';
 import { manualMode } from '../mode';
 import { withinLimit } from '../limits';
@@ -15,8 +15,8 @@ import { emailDailyLimit, emailsSentToday, emailWarnAt, emailWorks } from './ema
 import { adminAlert } from './adminAlerts';
 
 /**
- * Passwordless login:
- *   - email address: 6-digit code by email
+ * Login:
+ *   - email address: password, plus a 6-digit code by email when needed (see passwords.ts), or the code alone
  *   - Google account (see google.ts)
  *   - phone number: 6-digit code via WhatsApp or SMS, only when PHONE_MESSAGES=automatic (lib/mode.ts)
  * Protections: codes last 10 minutes and allow 5 wrong guesses, 10 failures in a row lock the identifier for
@@ -197,13 +197,13 @@ async function ensurePhonePayoutAccount(db: Db, userId: string, phone: string) {
   }
 }
 
-export async function createSession(db: Db, userId: string, opts: { shared?: boolean } = {}): Promise<string> {
+export async function createSession(db: Db, userId: string, opts: { shared?: boolean; proven?: boolean } = {}): Promise<string> {
   const token = randomId(40);
   const [u] = await db.query<{ is_admin: boolean; suspended_at: string | null }>('SELECT is_admin, suspended_at FROM users WHERE id=$1', [userId]);
   // A suspended account (Admin → Accounts) can never start a session, whichever way it logs in.
   if (u?.suspended_at) throw new AuthError('account_suspended');
   const life = u?.is_admin ? `${ADMIN_SESSION_HOURS} hours` : opts.shared ? `${SHARED_SESSION_HOURS} hours` : `${SESSION_DAYS} days`;
-  await db.query(`INSERT INTO sessions(token_hash, user_id, expires_at, shared) VALUES ($1,$2, now() + interval '${life}', $3)`, [sha256(token), userId, !!opts.shared]);
+  await db.query(`INSERT INTO sessions(token_hash, user_id, expires_at, shared, proven_at) VALUES ($1,$2, now() + interval '${life}', $3, CASE WHEN $4 THEN now() END)`, [sha256(token), userId, !!opts.shared, !!opts.proven]);
   return token;
 }
 
@@ -238,7 +238,7 @@ export async function signInUser(db: Db, kind: IdKind, identifier: string, opts:
   }
   if (a.kind === 'email') await promoteIfAdmin(db, user);
   if (a.kind === 'phone') await ensurePhonePayoutAccount(db, user.id, identifier);
-  return { userId: user.id, token: await createSession(db, user.id, opts) };
+  return { userId: user.id, token: await createSession(db, user.id, { ...opts, proven: true }) };
 }
 
 /**
@@ -268,7 +268,7 @@ export async function loginWithGoogleProfile(
   }
   // Only when Google itself vouches for this address today, not because of an address saved earlier.
   if (email && email === user.email) await promoteIfAdmin(db, user);
-  return { userId: user.id, token: await createSession(db, user.id, opts) };
+  return { userId: user.id, token: await createSession(db, user.id, { ...opts, proven: true }) };
 }
 
 /**
@@ -318,11 +318,22 @@ const EMAIL_NOTE: Record<string, string> = {
 
 export async function userFromToken(db: Db, token: string | undefined | null) {
   if (!token) return null;
+  // A login that was not used for some days (setting login_idle_days, 1 to 30) has ended.
   const [u] = await db.query(
-    `SELECT u.*, s.shared AS session_shared FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at > now() AND u.suspended_at IS NULL`,
-    [sha256(token)],
+    `SELECT u.*, s.shared AS session_shared, s.last_seen_at < now() - interval '1 hour' AS session_quiet,
+            EXISTS (SELECT 1 FROM user_passwords p WHERE p.user_id=u.id) AS has_password
+       FROM sessions s JOIN users u ON u.id=s.user_id
+      WHERE s.token_hash=$1 AND s.expires_at > now() AND u.suspended_at IS NULL
+        AND s.last_seen_at > now() - make_interval(days => LEAST(30, GREATEST(1, COALESCE((SELECT value #>> '{}' FROM settings WHERE key='login_idle_days')::numeric::int, $2::int))))`,
+    [sha256(token), DEFAULT_SETTINGS.login_idle_days],
   );
-  return u ?? null;
+  if (!u) return null;
+  if (u.session_quiet) {
+    // At most once an hour: this login, and the browser it belongs to, are in use.
+    const [s] = await db.query('UPDATE sessions SET last_seen_at=now() WHERE token_hash=$1 RETURNING device_hash', [sha256(token)]);
+    if (s?.device_hash) await db.query('UPDATE trusted_devices SET last_seen_at=now() WHERE token_hash=$1', [s.device_hash]);
+  }
+  return u;
 }
 
 export async function logout(db: Db, token: string) {

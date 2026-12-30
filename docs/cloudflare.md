@@ -11,7 +11,7 @@ Every push to `main` on GitHub builds and deploys the Worker `ahadi`. Settings a
 
 | Secret | What it is |
 | --- | --- |
-| `APP_SECRET`, `CRON_SECRET` | Each a new random value of 32+ characters |
+| `APP_SECRET`, `CRON_SECRET` | Each a new random value of 32+ characters. Never change `APP_SECRET` later: every password would stop working and people would need an emailed code to choose a new one |
 | `ADMIN_EMAILS` | Email address(es) of the first super admin. They become super admin when they log in with it |
 | `ADMIN_ALERT_EMAILS` | Who gets an email when a withdrawal, number check, report or support request waits |
 | `RESEND_API_KEY` | Turns real emails on (steps below) |

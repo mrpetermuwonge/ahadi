@@ -42,7 +42,7 @@ const SETTING_GROUPS: { key: string; keys: string[] }[] = [
   { key: 'money', keys: ['fee_percent', 'fee_min', 'event_pass_price', 'sms_bundle_size', 'sms_bundle_price'] },
   { key: 'free', keys: ['free_max_active_events', 'free_max_pledges', 'free_sms_per_event'] },
   { key: 'tips', keys: ['tips_enabled', 'tip_suggestions', 'referral_reward_credits'] },
-  { key: 'safety', keys: ['new_event_review_threshold', 'velocity_max_pledges_per_phone_per_hour', 'velocity_max_payments_per_phone_per_10min', 'pledges_per_ip_per_hour', 'unconfirmed_alert_count', 'otp_min_gap_seconds', 'otp_max_per_10min', 'otp_max_per_day', 'mobile_money_timeout_seconds'] },
+  { key: 'safety', keys: ['new_event_review_threshold', 'velocity_max_pledges_per_phone_per_hour', 'velocity_max_payments_per_phone_per_10min', 'pledges_per_ip_per_hour', 'unconfirmed_alert_count', 'otp_min_gap_seconds', 'otp_max_per_10min', 'otp_max_per_day', 'login_idle_days', 'mobile_money_timeout_seconds'] },
   { key: 'messages', keys: ['whatsapp_messages_enabled', 'quiet_hours_start', 'quiet_hours_end'] },
   { key: 'home', keys: ['home_requires_approval', 'home_max_events'] },
 ];

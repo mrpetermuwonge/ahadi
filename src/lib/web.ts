@@ -22,6 +22,12 @@ export function setSessionCookie(res: NextResponse, token: string, shared = fals
   });
 }
 
+/** Marks a browser where this person proved their email, so the password is enough there for a few days. */
+export const TRUST_COOKIE = 'ahadi_known';
+export function setTrustCookie(res: NextResponse, token: string | null) {
+  if (token) res.cookies.set(TRUST_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/api/auth', maxAge: 30 * 86400 });
+}
+
 export async function currentUser() {
   const db = await getDb();
   return userFromToken(db, (await cookies()).get(SESSION_COOKIE)?.value);

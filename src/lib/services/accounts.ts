@@ -74,6 +74,7 @@ export async function suspendAccount(db: Db, actor: string, userId: string, reas
   await db.tx(async (q) => {
     await q.query(`UPDATE users SET suspended_at=now(), suspended_reason=$2, suspended_by=$3 WHERE id=$1`, [userId, reason.trim(), actor]);
     await q.query(`DELETE FROM sessions WHERE user_id=$1`, [userId]);
+    await q.query(`DELETE FROM trusted_devices WHERE user_id=$1`, [userId]);
     let frozen: string[] = [];
     if (freezeEvents) {
       const rows = await q.query(
@@ -98,6 +99,7 @@ export async function reactivateAccount(db: Db, actor: string, userId: string) {
 export async function signOutEverywhere(db: Db, actor: string, userId: string) {
   await guard(db, actor, userId);
   const rows = await db.query(`DELETE FROM sessions WHERE user_id=$1 RETURNING 1`, [userId]);
+  await db.query('DELETE FROM trusted_devices WHERE user_id=$1', [userId]);
   await audit(db, { actor, action: 'admin.account_signed_out', entityType: 'user', entityId: userId, details: { sessions: rows.length } });
   return rows.length;
 }
@@ -107,7 +109,7 @@ export const EMAIL_CHANGE_PAUSE_HOURS = 72;
 /**
  * Someone lost their email address. A super admin has called them and checked details of their events, and moves the
  * account to a new address. Everything that could help a thief is closed at the same time: old sessions, unused
- * codes and the old Google login end, the old address is told, and withdrawals rest for 72 hours.
+ * codes, the password and the old Google login end, the old address is told, and withdrawals rest for 72 hours.
  */
 export async function changeAccountEmail(db: Db, actor: string, userId: string, rawEmail: string, reason: string) {
   const email = normalizeEmail(rawEmail);
@@ -120,6 +122,8 @@ export async function changeAccountEmail(db: Db, actor: string, userId: string, 
     await q.query(
       `UPDATE users SET email=$2, email_verified_at=NULL, google_sub=NULL, payouts_paused_until=now() + interval '${EMAIL_CHANGE_PAUSE_HOURS} hours' WHERE id=$1`, [userId, email]);
     await q.query('DELETE FROM sessions WHERE user_id=$1', [userId]);
+    await q.query('DELETE FROM trusted_devices WHERE user_id=$1', [userId]);
+    await q.query('DELETE FROM user_passwords WHERE user_id=$1', [userId]);
     if (u.email) await q.query('DELETE FROM otp_codes WHERE identifier=$1', [u.email]);
     await audit(q, { actor, action: 'admin.account_email_changed', entityType: 'user', entityId: userId, details: { before: u.email ?? null, after: email, reason: reason.trim(), payoutsPausedHours: EMAIL_CHANGE_PAUSE_HOURS } });
   });
