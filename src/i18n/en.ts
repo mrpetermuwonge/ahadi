@@ -1135,7 +1135,7 @@ export const en = {
   "sgn.hide": "Hide",
   "acm.open": "Your account",
   "acm.in": "Logged in",
-  "login.shared": "This is a shared phone",
+  "login.shared": "This is a shared phone or computer",
   "login.sharedHint": "You will be logged out when you close the browser.",
   "login.spam": "No email? Check your Spam folder. The email comes from Ahadi.",
   "login.resend": "Send again",

@@ -1138,7 +1138,7 @@ export const sw: Dict = {
   "sgn.hide": "Ficha",
   "acm.open": "Akaunti yako",
   "acm.in": "Umeingia",
-  "login.shared": "Simu hii inatumiwa na watu wengi",
+  "login.shared": "Simu au kompyuta hii inatumiwa na watu wengi",
   "login.sharedHint": "Utatolewa ukifunga kivinjari.",
   "login.spam": "Hujaona barua pepe? Angalia folda ya Spam. Inatoka kwa Ahadi.",
   "login.resend": "Tuma tena",

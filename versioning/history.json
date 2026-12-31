@@ -550,5 +550,14 @@
       "\"This is a shared phone\" now logs out when the browser is closed, no longer when opening the homepage.",
       "Back goes to the page that was really shown before. In the dashboard it goes one level up. It never leads into the log-in form."
     ]
+  },
+  {
+    "version": "1.41",
+    "date": "31 Dec 2026",
+    "title": "Clearer words when logging in",
+    "code_saved": true,
+    "changes": [
+      "The log-in and sign-up pages now say \"This is a shared phone or computer\", in all three languages."
+    ]
   }
 ]

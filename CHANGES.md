@@ -1,20 +1,28 @@
-# Ahadi v1.40 – Changes
+# Ahadi v1.41 – Changes
 
-*31 Dec 2026 · Clear sign-up and log-in, and Back that goes back*
+*31 Dec 2026 · Clearer words when logging in*
 
-## Latest changes in this version (v1.40)
+## Latest changes in this version (v1.41)
 
-- Log in and Create account are now two separate pages. Creating an account asks for a name, email and password, then a code by email proves the address.
-- The log-in page has "Forgot password?" and a Show button for the password.
-- While someone is logged in, every page shows a round button with their initials: their pages and Log out. It stays until they log out, also on the homepage and on event pages. People who only pledged see a heart that opens their pledges on this phone.
-- "This is a shared phone" now logs out when the browser is closed, no longer when opening the homepage.
-- Back goes to the page that was really shown before. In the dashboard it goes one level up. It never leads into the log-in form.
+- The log-in and sign-up pages now say "This is a shared phone or computer", in all three languages.
 
 ---
 
 ## Earlier versions (for reference)
 
 Each section below happened in an earlier version, shown newest first.
+
+<!-- Changes made in v1.40 (31 Dec 2026) -->
+### v1.40 · 31 Dec 2026 · Clear sign-up and log-in, and Back that goes back
+
+> Happened in **v1.40**, not in this version.
+
+- Log in and Create account are now two separate pages. Creating an account asks for a name, email and password, then a code by email proves the address.
+- The log-in page has "Forgot password?" and a Show button for the password.
+- While someone is logged in, every page shows a round button with their initials: their pages and Log out. It stays until they log out, also on the homepage and on event pages. People who only pledged see a heart that opens their pledges on this phone.
+- "This is a shared phone" now logs out when the browser is closed, no longer when opening the homepage.
+- Back goes to the page that was really shown before. In the dashboard it goes one level up. It never leads into the log-in form.
+<!-- End of v1.40 -->
 
 <!-- Changes made in v1.39 (31 Dec 2026) -->
 ### v1.39 · 31 Dec 2026 · Share your event on every platform

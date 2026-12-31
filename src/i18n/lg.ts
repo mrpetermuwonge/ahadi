@@ -1138,7 +1138,7 @@ export const lg: Dict = {
   "sgn.hide": "Kweka",
   "acm.open": "Akawunti yo",
   "acm.in": "Oyingidde",
-  "login.shared": "Essimu eno ekozesebwa abantu abangi",
+  "login.shared": "Essimu oba kompyuta eno ekozesebwa abantu abangi",
   "login.sharedHint": "Ojja kufulumizibwa ng'oggaddewo browser.",
   "login.spam": "Email tojirabye? Kebera mu Spam. Email eva eri Ahadi.",
   "login.resend": "Ddamu osindike",
