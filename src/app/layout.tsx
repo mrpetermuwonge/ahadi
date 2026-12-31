@@ -9,6 +9,7 @@ import { InstallSheet } from '@/components/InstallSheet';
 import { manualMode } from '@/lib/mode';
 import { paymentsOn } from '@/lib/payments';
 import { turnstileSiteKey } from '@/lib/turnstile';
+import { NavProgress } from '@/components/NavProgress';
 import { StepUpDialog } from '@/components/StepUpDialog';
 
 // Every page depends on the request (language cookie, session, live ledger), so never pre-render at build time.
@@ -50,6 +51,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className="min-h-screen font-sans">
         <I18nProvider locale={locale} config={{ manual: manualMode(), payments: paymentsOn(), siteKey: turnstileSiteKey(), version: process.env.NEXT_PUBLIC_APP_VERSION ?? '' }}>
+          <NavProgress />
           <OfflineBanner />
           {children}
           <SwRegister />

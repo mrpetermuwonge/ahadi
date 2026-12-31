@@ -177,6 +177,26 @@ export async function runRoleTests(BASE) {
     }
   });
 
+  await test('share an event straight from the homepage: window with every place, QR code, link; Escape closes it', async (page) => {
+    await page.goto('/');
+    const card = page.locator('#happening [aria-roledescription="slide"]').first();
+    const href = await card.locator('a').getAttribute('href');
+    await card.getByRole('button', { name: /^Share / }).click();
+    expect(new URL(page.url()).pathname === '/', 'the share button opened the event');
+    const w = page.getByRole('dialog', { name: 'Share this event' });
+    await w.waitFor();
+    for (const n of ['WhatsApp', 'Facebook', 'X', 'Telegram', 'LinkedIn', 'Reddit', 'Email']) expect(await w.getByRole('link', { name: n, exact: true }).count() === 1, `no ${n}`);
+    const wa = await w.getByRole('link', { name: 'WhatsApp' }).getAttribute('href');
+    expect(decodeURIComponent(wa).endsWith(href), `WhatsApp link: ${wa}`);
+    await w.getByRole('button', { name: 'Show QR code' }).click();
+    expect(await w.getByAltText('QR code of this event').evaluate(async (i) => { await i.decode(); return i.naturalWidth > 0; }), 'QR code missing');
+    await page.keyboard.press('Escape');
+    await w.waitFor({ state: 'detached' });
+    await page.goto(href);
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Share this event' }).waitFor();
+  });
+
   await test('password: chosen after the first code, enough on this browser, code on a new one, wrong one refused', async (page) => {
     const email = `pw${Date.now()}@example.com`;
     const testCode = async (p) => (await p.locator('text=/Test code/').first().innerText()).match(/(\d{6})/)[1];

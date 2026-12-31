@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from './I18n';
 import { FolderTabs, type FolderTab } from './FolderTabs';
 import { TypeIcon } from './Brand';
+import { ShareEvent } from './ShareEvent';
 
 export interface Slide {
   slug: string;
@@ -163,16 +164,16 @@ export function FeaturedEvents({ slides }: { slides: Slide[] }) {
               {[...shown, ...shown.slice(0, clones)].map((s, i) => {
                 const copy = i >= n;
                 return (
-                  <a
+                  <div
                     key={copy ? `${s.slug}-copy` : s.slug}
-                    href={`/e/${s.slug}`}
                     aria-hidden={copy || undefined}
-                    tabIndex={copy ? -1 : undefined}
                     role="group"
                     aria-roledescription="slide"
                     aria-label={t('home.slide', { n: (i % n) + 1, total: n })}
-                    className={`${TONE[s.type] ?? ''} snap-start shrink-0 w-[85%] sm:w-[calc(50%-6px)] lg:w-[calc(33.333%-8px)] card overflow-hidden tap hover:shadow-lg transition-shadow`}
+                    className={`relative ${TONE[s.type] ?? ''} snap-start shrink-0 w-[85%] sm:w-[calc(50%-6px)] lg:w-[calc(33.333%-8px)] card overflow-hidden tap hover:shadow-lg transition-shadow`}
                   >
+                    <ShareEvent slug={s.slug} title={s.title} icon tabIndex={copy ? -1 : undefined} className="absolute top-2 right-2 z-10" />
+                    <a href={`/e/${s.slug}`} tabIndex={copy ? -1 : undefined} className="block">
                     {s.coverFileId ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={`/api/files/${s.coverFileId}`} alt="" loading="lazy" className="w-full aspect-[16/9] object-cover bg-brand-soft" />
@@ -201,7 +202,8 @@ export function FeaturedEvents({ slides }: { slides: Slide[] }) {
                         <span className="text-sm font-bold text-brand">{t('home.see')} →</span>
                       </div>
                     </div>
-                  </a>
+                    </a>
+                  </div>
                 );
               })}
             </div>

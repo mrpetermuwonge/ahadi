@@ -1,20 +1,31 @@
-# Ahadi v1.36 – Changes
+# Ahadi v1.37 – Changes
 
-*30 Dec 2026 · Email and password login, and a slideshow that keeps sliding*
+*31 Dec 2026 · Share any event from the homepage, and faster pages*
 
-## Latest changes in this version (v1.36)
+## Latest changes in this version (v1.37)
 
-- Organizers, committee members and Ahadi staff log in with email and password. The first time they get a code by email and then choose a password.
-- A code is still asked on a new phone or computer, on a shared phone, and after 3 days without use. The number of days can be changed in Admin → Settings (1 to 30).
-- "Email me a code" also replaces a forgotten password. A password is created or changed in My account; that needs a fresh code, logs out other devices and sends the owner an email.
-- Passwords are stored only in a scrambled form that cannot be read back. After 10 tries in 15 minutes the password is refused for a while; the code by email still works.
-- The homepage slideshow keeps going round without stopping at the end, on phones and computers, and goes on after a touch. Events still need approval in Admin → Events.
+- Every event card on the homepage, and every event page, has a Share button. It opens a window with WhatsApp, Facebook, X, Telegram, Messenger, LinkedIn, Reddit, email, SMS, a QR code, the link and a ready message. On phones, Quick share opens the phone's own share menu.
+- The app now runs next to its database in Frankfurt, so each question to the database is answered much sooner.
+- My events, the homepage and the event pages ask the database a few questions instead of one set per event. The money figures are worked out the same way as before.
+- A thin line at the top shows at once that a tapped link is loading.
 
 ---
 
 ## Earlier versions (for reference)
 
 Each section below happened in an earlier version, shown newest first.
+
+<!-- Changes made in v1.36 (30 Dec 2026) -->
+### v1.36 · 30 Dec 2026 · Email and password login, and a slideshow that keeps sliding
+
+> Happened in **v1.36**, not in this version.
+
+- Organizers, committee members and Ahadi staff log in with email and password. The first time they get a code by email and then choose a password.
+- A code is still asked on a new phone or computer, on a shared phone, and after 3 days without use. The number of days can be changed in Admin → Settings (1 to 30).
+- "Email me a code" also replaces a forgotten password. A password is created or changed in My account; that needs a fresh code, logs out other devices and sends the owner an email.
+- Passwords are stored only in a scrambled form that cannot be read back. After 10 tries in 15 minutes the password is refused for a while; the code by email still works.
+- The homepage slideshow keeps going round without stopping at the end, on phones and computers, and goes on after a touch. Events still need approval in Admin → Events.
+<!-- End of v1.36 -->
 
 <!-- Changes made in v1.35 (29 Dec 2026) -->
 ### v1.35 · 29 Dec 2026 · Ahadi is public at ahadipledges.com

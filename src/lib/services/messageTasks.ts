@@ -93,16 +93,36 @@ export async function todoCards(db: Db, eventId: string, userId: string): Promis
 
 /** How many things wait for this person on each of their events (send + decide). */
 export async function todoCount(db: Db, eventId: string, userId: string, role: string): Promise<number> {
-  if (!['owner', 'treasurer'].includes(role)) return 0;
-  const cards = await todoCards(db, eventId, userId);
-  return cards.length + (role === 'owner' ? await decisionCount(db, eventId) : 0);
+  return (await todoCounts(db, [{ id: eventId, role }])).get(eventId) ?? 0;
 }
 
-async function decisionCount(db: Db, eventId: string) {
-  const [r] = await db.query<{ n: number }>(
-    `SELECT ((SELECT COUNT(*) FROM pledge_change_requests c JOIN pledges p ON p.id=c.pledge_id WHERE p.event_id=$1 AND c.status='pending')
-           + (SELECT COUNT(*) FROM member_invites WHERE event_id=$1 AND claimed_by IS NOT NULL AND approved_at IS NULL AND cancelled_at IS NULL))::int AS n`, [eventId]);
-  return r.n;
+/** The same for all of someone's events at once: two or three questions to the database, however many events there are. */
+export async function todoCounts(db: Db, events: { id: string; role: string }[]): Promise<Map<string, number>> {
+  const mine = events.filter((e) => ['owner', 'treasurer'].includes(e.role)).map((e) => e.id);
+  const out = new Map<string, number>();
+  if (mine.length === 0) return out;
+  const rows = await db.query(`${SELECT} WHERE t.event_id = ANY($1::text[]) AND t.status='open'`, [mine]);
+  if (rows.length) {
+    const bals = await pledgeBalances(db, [...new Set(rows.map((r) => r.event_id as string))]);
+    const cards = new Map<string, Set<string>>(); // one card per person, or per thing to read
+    for (const r of rows) {
+      if (whyNot(r, bals.get(r.pledge_id))) continue;
+      cards.set(r.event_id, (cards.get(r.event_id) ?? new Set()).add(INFO_KINDS.includes(r.kind) ? r.id : r.pledge_id));
+    }
+    for (const [id, set] of cards) out.set(id, set.size);
+  }
+  // Decisions are the organizer's.
+  const owned = events.filter((e) => e.role === 'owner').map((e) => e.id);
+  if (owned.length) {
+    const decisions = await db.query<{ event_id: string; n: number }>(
+      `SELECT event_id, COUNT(*)::int AS n FROM (
+         SELECT p.event_id FROM pledge_change_requests c JOIN pledges p ON p.id=c.pledge_id WHERE p.event_id = ANY($1::text[]) AND c.status='pending'
+         UNION ALL
+         SELECT event_id FROM member_invites WHERE event_id = ANY($1::text[]) AND claimed_by IS NOT NULL AND approved_at IS NULL AND cancelled_at IS NULL) d
+        GROUP BY event_id`, [owned]);
+    for (const d of decisions) out.set(d.event_id, (out.get(d.event_id) ?? 0) + d.n);
+  }
+  return out;
 }
 
 /** Which reminder wording fits today, whatever day it was planned for. */

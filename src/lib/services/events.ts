@@ -3,7 +3,7 @@ import { APP_URL } from '../config';
 import { audit } from '../audit';
 import { EVENT_TYPES, ORGANIZER_KINDS, type EventType, type OrganizerKind } from '../eventTypes';
 import { newId, slugify } from '../ids';
-import { eventTotals, pledgeBalances, pledgeState, type PledgeState } from '../ledger';
+import { eventTotalsMany, pledgeBalances, pledgeState, type PledgeState } from '../ledger';
 import { notify } from '../notify';
 import { normalizePhone } from '../phone';
 import { getSettings } from '../settings';
@@ -104,7 +104,8 @@ export async function myEvents(db: Db, userId: string) {
     `SELECT e.*, m.role FROM events e JOIN event_members m ON m.event_id=e.id WHERE m.user_id=$1 ORDER BY e.created_at DESC`,
     [userId],
   );
-  return Promise.all(rows.map(async (e) => ({ ...e, totals: await eventTotals(db, e.id) })));
+  const totals = await eventTotalsMany(db, rows.map((e) => e.id));
+  return rows.map((e) => ({ ...e, totals: totals.get(e.id)! }));
 }
 
 export interface PledgeRow {
@@ -134,15 +135,24 @@ const WAITING_SQL = `p.needs_confirm AND p.confirmed_at IS NULL AND p.disputed_a
  * Pledges whose number is not confirmed yet. Worked out when a page is shown; the ledger is never changed for it.
  * `promised` is what is still only a promise: money already received on such a pledge is real and always counts.
  */
-export async function waitingTotals(db: Db, eventId: string): Promise<{ count: number; pledged: number; promised: number; unpaidCount: number }> {
-  const [r] = await db.query<{ count: number; pledged: number; promised: number; unpaid: number }>(
-    `SELECT COUNT(*)::int AS count, COALESCE(SUM(x.pledged),0)::bigint AS pledged, COALESCE(SUM(GREATEST(x.owed,0)),0)::bigint AS promised,
+export async function waitingTotals(db: Db, eventId: string): Promise<WaitingTotals> {
+  return (await waitingTotalsMany(db, [eventId])).get(eventId)!;
+}
+export interface WaitingTotals { count: number; pledged: number; promised: number; unpaidCount: number }
+
+/** The same for many events with one question to the database. */
+export async function waitingTotalsMany(db: Db, eventIds: string[]): Promise<Map<string, WaitingTotals>> {
+  const out = new Map<string, WaitingTotals>(eventIds.map((id) => [id, { count: 0, pledged: 0, promised: 0, unpaidCount: 0 }]));
+  if (eventIds.length === 0) return out;
+  const rows = await db.query<{ event_id: string; count: number; pledged: number; promised: number; unpaid: number }>(
+    `SELECT p.event_id, COUNT(*)::int AS count, COALESCE(SUM(x.pledged),0)::bigint AS pledged, COALESCE(SUM(GREATEST(x.owed,0)),0)::bigint AS promised,
             COUNT(*) FILTER (WHERE x.owed >= x.pledged)::int AS unpaid
-       FROM pledges p JOIN (SELECT pledge_id, -COALESCE(SUM(amount) FILTER (WHERE account='pledge_income'),0) AS pledged,
+       FROM pledges p JOIN (SELECT event_id, pledge_id, -COALESCE(SUM(amount) FILTER (WHERE account='pledge_income'),0) AS pledged,
                                    COALESCE(SUM(amount) FILTER (WHERE account='receivable'),0) AS owed
-                              FROM ledger_entries WHERE event_id=$1 AND pledge_id IS NOT NULL GROUP BY pledge_id) x ON x.pledge_id=p.id
-      WHERE p.event_id=$1 AND ${WAITING_SQL}`, [eventId]);
-  return { count: r.count, pledged: Number(r.pledged), promised: Number(r.promised), unpaidCount: r.unpaid };
+                              FROM ledger_entries WHERE event_id = ANY($1::text[]) AND pledge_id IS NOT NULL GROUP BY event_id, pledge_id) x ON x.pledge_id=p.id AND x.event_id=p.event_id
+      WHERE p.event_id = ANY($1::text[]) AND ${WAITING_SQL} GROUP BY p.event_id`, [eventIds]);
+  for (const r of rows) out.set(r.event_id, { count: r.count, pledged: Number(r.pledged), promised: Number(r.promised), unpaidCount: r.unpaid });
+  return out;
 }
 
 export async function pledgeRows(db: Db, eventId: string): Promise<PledgeRow[]> {
@@ -190,7 +200,7 @@ export async function publicEvent(db: Db, slug: string) {
   const [e] = await db.query(`SELECT * FROM events WHERE slug=$1`, [slug]);
   if (!e) return null;
   // The public page shows confirmed pledges and money received.
-  const all = await eventTotals(db, e.id);
+  const all = (await eventTotalsMany(db, [e.id])).get(e.id)!;
   const w = await waitingTotals(db, e.id);
   const totals = { ...all, pledged: all.pledged - w.promised, outstanding: all.outstanding - w.promised, pledgeCount: all.pledgeCount - w.unpaidCount };
   const messages = await db.query(
@@ -446,13 +456,16 @@ export async function featuredEvents(db: Db): Promise<FeaturedEvent[]> {
       ORDER BY urgent DESC, verified DESC, home_requested_at DESC LIMIT $2`,
     [s.home_requires_approval, s.home_max_events],
   );
-  return Promise.all(rows.map(async (e) => {
-    const t = await eventTotals(db, e.id);
-    const w = await waitingTotals(db, e.id);
+  const ids = rows.map((e) => e.id);
+  const totals = await eventTotalsMany(db, ids);
+  const waiting = await waitingTotalsMany(db, ids);
+  return rows.map((e) => {
+    const t = totals.get(e.id)!;
+    const w = waiting.get(e.id)!;
     return {
       slug: e.slug, title: e.title, type: e.type, organizerKind: e.organizer_kind, coverFileId: e.cover_file_id,
       eventDate: e.event_date ? localDate(new Date(e.event_date)) : null,
       pledgeCount: t.pledgeCount - w.unpaidCount, verified: e.verified, urgent: e.urgent,
     };
-  }));
+  });
 }

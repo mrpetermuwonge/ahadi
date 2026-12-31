@@ -12,7 +12,7 @@ import type { Key } from '@/i18n';
 import { NameForm } from './account/NameForm';
 import { DetailsForm } from './account/DetailsForm';
 import { manualMode } from '@/lib/mode';
-import { todoCount } from '@/lib/services/messageTasks';
+import { todoCounts } from '@/lib/services/messageTasks';
 
 export const metadata = { title: 'My events' };
 
@@ -37,7 +37,7 @@ export default async function MyEventsPage({ searchParams: __sp }: { searchParam
   const { t } = (await getT());
   const db = await getDb();
   const all = await myEvents(db, user.id);
-  const todo = new Map(manualMode() ? await Promise.all(all.filter((e) => e.status === 'active').map(async (e) => [e.id, await todoCount(db, e.id, user.id, e.role)] as const)) : []);
+  const todo = manualMode() ? await todoCounts(db, all.filter((e: any) => e.status === 'active').map((e: any) => ({ id: e.id, role: e.role }))) : new Map<string, number>();
   const tab = TABS.some((x) => x.id === searchParams.tab) ? searchParams.tab! : 'all';
   const events = tab === 'all' ? all : all.filter((e) => tabOf(e) === tab);
   const tabs: FolderTab[] = TABS.map((x) => ({

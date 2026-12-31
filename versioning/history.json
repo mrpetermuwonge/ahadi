@@ -503,5 +503,17 @@
       "Passwords are stored only in a scrambled form that cannot be read back. After 10 tries in 15 minutes the password is refused for a while; the code by email still works.",
       "The homepage slideshow keeps going round without stopping at the end, on phones and computers, and goes on after a touch. Events still need approval in Admin → Events."
     ]
+  },
+  {
+    "version": "1.37",
+    "date": "31 Dec 2026",
+    "title": "Share any event from the homepage, and faster pages",
+    "code_saved": true,
+    "changes": [
+      "Every event card on the homepage, and every event page, has a Share button. It opens a window with WhatsApp, Facebook, X, Telegram, Messenger, LinkedIn, Reddit, email, SMS, a QR code, the link and a ready message. On phones, Quick share opens the phone's own share menu.",
+      "The app now runs next to its database in Frankfurt, so each question to the database is answered much sooner.",
+      "My events, the homepage and the event pages ask the database a few questions instead of one set per event. The money figures are worked out the same way as before.",
+      "A thin line at the top shows at once that a tapped link is loading."
+    ]
   }
 ]

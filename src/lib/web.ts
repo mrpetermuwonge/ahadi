@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { NextResponse } from 'next/server';
@@ -28,10 +29,8 @@ export function setTrustCookie(res: NextResponse, token: string | null) {
   if (token) res.cookies.set(TRUST_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/api/auth', maxAge: 30 * 86400 });
 }
 
-export async function currentUser() {
-  const db = await getDb();
-  return userFromToken(db, (await cookies()).get(SESSION_COOKIE)?.value);
-}
+/** Asked once per page view, however many parts of the page need it. */
+export const currentUser = cache(async () => userFromToken(await getDb(), (await cookies()).get(SESSION_COOKIE)?.value));
 
 export async function requireUser(next?: string) {
   const u = await currentUser();

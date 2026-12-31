@@ -2,7 +2,8 @@ import { notFound } from 'next/navigation';
 import { BackLink } from '@/components/BackLink';
 import type { Metadata } from 'next';
 import { getDb } from '@/lib/db';
-import { publicEvent } from '@/lib/services/events';
+import { publicEventOnce } from '@/lib/once';
+import { ShareEvent } from '@/components/ShareEvent';
 import { getSettings } from '@/lib/settings';
 import { getT } from '@/i18n/server';
 import { APP_URL } from '@/lib/config';
@@ -26,7 +27,7 @@ import { ContactNav } from '@/components/ContactNav';
  */
 export async function generateMetadata(__ctx: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const params = await __ctx.params;
-  const data = await publicEvent(await getDb(), params.slug);
+  const data = await publicEventOnce(params.slug);
   if (!data) return {};
   const e = data.event;
   const base = APP_URL();
@@ -47,7 +48,7 @@ export async function generateMetadata(__ctx: { params: Promise<{ slug: string }
 export default async function EventPage(__ctx: { params: Promise<{ slug: string }> }) {
   const params = await __ctx.params;
   const db = await getDb();
-  const data = await publicEvent(db, params.slug);
+  const data = await publicEventOnce(params.slug);
   if (!data) notFound();
   const { event: e, totals, messages, supporters } = data;
   const updates = await listUpdates(db, e.id);
@@ -85,6 +86,7 @@ export default async function EventPage(__ctx: { params: Promise<{ slug: string 
             </div>
             <h1 className="text-2xl font-extrabold leading-tight">{e.title}</h1>
             {e.event_date && <p className="text-muted mt-1">{formatDate(e.event_date)}</p>}
+            {open && <ShareEvent slug={e.slug} title={e.title} className="btn-outline min-h-[44px] px-4 mt-3 gap-2" />}
 
             {e.show_amounts === false ? (
               // The organizer chose not to show money publicly: show how many people support it instead.

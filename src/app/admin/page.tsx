@@ -3,7 +3,7 @@ import { BackLink } from '@/components/BackLink';
 import { getDb, onWorkers } from '@/lib/db';
 import { requireAdmin } from '@/lib/web';
 import { getT } from '@/i18n/server';
-import { eventTotals } from '@/lib/ledger';
+import { eventTotalsMany } from '@/lib/ledger';
 import { formatMoney } from '@/lib/money';
 import { formatPhone } from '@/lib/phone';
 import { getSettings, DEFAULT_SETTINGS } from '@/lib/settings';
@@ -358,7 +358,8 @@ async function EventsTab({ perms, q }: { perms: Perms; q: string }) {
       ORDER BY (e.show_on_home AND e.home_approved IS NULL) DESC, e.urgent DESC, e.created_at DESC LIMIT 200`,
     [term],
   );
-  const rows = await Promise.all(events.map(async (e) => ({ e, totals: await eventTotals(db, e.id) })));
+  const totals = await eventTotalsMany(db, events.map((e) => e.id));
+  const rows = events.map((e) => ({ e, totals: totals.get(e.id)! }));
   return (
     <div className="space-y-3">
       <form className="flex gap-2" action="/admin">

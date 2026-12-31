@@ -15,6 +15,7 @@ import { featuredEvents } from '@/lib/services/events';
 import { getDb } from '@/lib/db';
 import { EVENT_TYPES, isSombre, toneClass } from '@/lib/eventTypes';
 import { formatDate } from '@/lib/time';
+import { ShareEvent } from '@/components/ShareEvent';
 import { ContactNav } from '@/components/ContactNav';
 import { LogoutButton } from './app/LogoutButton';
 
@@ -73,6 +74,8 @@ export default async function Landing() {
             </p>
           </div>
           {hero ? (
+            <div className="relative">
+            <ShareEvent slug={hero.slug} title={hero.title} icon className="absolute top-3 right-3 z-10" />
             <Link href={`/e/${hero.slug}`} className={`${toneClass(hero.type)} card overflow-hidden tap hover:shadow-lg transition-shadow block`}>
               <div className="relative">
                 {hero.coverFileId ? (
@@ -99,6 +102,7 @@ export default async function Landing() {
                 <div className="btn-accent w-full mt-4">{t(`noun.${EVENT_TYPES[hero.type].noun}.verb` as Key)}</div>
               </div>
             </Link>
+            </div>
           ) : (
             // No approved events yet: a neutral illustration (no made-up names or amounts).
             <div className="card p-5 tone-celebratory" aria-hidden>

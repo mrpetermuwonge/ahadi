@@ -1,10 +1,11 @@
 import { getDb } from '@/lib/db';
 import Link from 'next/link';
 import { manualMode } from '@/lib/mode';
-import { sentHistory, todoCount } from '@/lib/services/messageTasks';
+import { sentHistory } from '@/lib/services/messageTasks';
+import { todoCountOnce } from '@/lib/once';
 import { dailyActivity, pledgeRows, waitingTotals } from '@/lib/services/events';
 import { pageAccess } from '@/lib/pageAccess';
-import { eventTotals } from '@/lib/ledger';
+import { eventTotalsMany, type EventTotals } from '@/lib/ledger';
 import { requireUser } from '@/lib/web';
 import { getT } from '@/i18n/server';
 import { formatMoney, percent } from '@/lib/money';
@@ -23,7 +24,7 @@ export default async function EventDashboard(__ctx: { params: Promise<{ id: stri
   const db = await getDb();
   const { event: e, role, perms } = await pageAccess(db, params.id, user, 'event.view');
   const { t } = (await getT());
-  const totals = await eventTotals(db, e.id);
+  const totals = (await eventTotalsMany(db, [e.id])).get(e.id)!;
   const rows = await pledgeRows(db, e.id);
   const activity = await dailyActivity(db, e.id);
   const changes = await db.query(
@@ -40,7 +41,7 @@ export default async function EventDashboard(__ctx: { params: Promise<{ id: stri
   const updates = await listUpdates(db, e.id, true);
   const manual = manualMode();
   const waiting = await waitingTotals(db, e.id);
-  const todo = manual ? await todoCount(db, e.id, user.id, role) : 0;
+  const todo = manual ? await todoCountOnce(e.id, user.id, role) : 0;
   const history = manual ? await sentHistory(db, e.id) : new Map();
 
   return (
@@ -181,7 +182,7 @@ function Stat({ label, value, strong }: { label: string; value: string; strong?:
  * itself (cash, bank or mobile money given to them, recorded by the treasurer; never withdrawable through Ahadi,
  * no Ahadi fee) and what is still owed. The three parts add up to everything pledged.
  */
-function MoneySplit({ totals, cur, t }: { totals: Awaited<ReturnType<typeof eventTotals>>; cur: string; t: (k: Key, v?: Record<string, string | number>) => string }) {
+function MoneySplit({ totals, cur, t }: { totals: EventTotals; cur: string; t: (k: Key, v?: Record<string, string | number>) => string }) {
   const parts = [
     { key: 'online', label: t('ms.online'), value: totals.collectedOnline, note: t('ms.onlineNote', { a: formatMoney(totals.available, cur), p: formatMoney(totals.paidOut + totals.payoutPending, cur) }), cls: 'bg-brand' },
     { key: 'offline', label: t('ms.offline'), value: totals.collectedOffline, note: t('ms.offlineNote'), cls: 'bg-accent' },

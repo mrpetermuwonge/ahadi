@@ -202,6 +202,39 @@ export async function eventTotals(q: Db, eventId: string): Promise<EventTotals> 
   };
 }
 
+/**
+ * The same totals as eventTotals for many events with ONE question to the database, for pages that show a list.
+ * Money actions keep using eventTotals inside their own transaction.
+ */
+export async function eventTotalsMany(q: Db, eventIds: string[]): Promise<Map<string, EventTotals>> {
+  const out = new Map<string, EventTotals>();
+  if (eventIds.length === 0) return out;
+  const rows = await q.query<{ id: string; acc: Record<string, number> | null; owed: number; overpaid: number; active: number }>(
+    `WITH ids AS (SELECT DISTINCT unnest($1::text[]) AS id),
+          acc AS (SELECT event_id, jsonb_object_agg(account, bal) AS acc
+                    FROM (SELECT event_id, account, COALESCE(SUM(amount),0)::bigint AS bal FROM ledger_entries WHERE event_id = ANY($1::text[]) GROUP BY event_id, account) a
+                   GROUP BY event_id),
+          per AS (SELECT event_id, SUM(GREATEST(bal,0))::bigint AS owed, SUM(LEAST(bal,0))::bigint AS overpaid
+                    FROM (SELECT event_id, pledge_id, SUM(amount) AS bal FROM ledger_entries WHERE event_id = ANY($1::text[]) AND account='receivable' GROUP BY event_id, pledge_id) b
+                   GROUP BY event_id),
+          sup AS (SELECT event_id, COUNT(*)::int AS active FROM pledges WHERE event_id = ANY($1::text[]) AND disputed_at IS NULL GROUP BY event_id)
+     SELECT ids.id, acc.acc, COALESCE(per.owed,0) AS owed, COALESCE(per.overpaid,0) AS overpaid, COALESCE(sup.active,0) AS active
+       FROM ids LEFT JOIN acc ON acc.event_id=ids.id LEFT JOIN per ON per.event_id=ids.id LEFT JOIN sup ON sup.event_id=ids.id`,
+    [eventIds],
+  );
+  for (const r of rows) {
+    const b = (a: Account) => Number(r.acc?.[a] ?? 0);
+    const pledged = -b('pledge_income') + 0;
+    const collectedOffline = b('offline_cash');
+    const collected = pledged - b('receivable') + 0;
+    out.set(r.id, {
+      pledged, collected, outstanding: Number(r.owed), overpaid: -Number(r.overpaid), collectedOffline, collectedOnline: collected - collectedOffline,
+      available: b('organizer_cash'), payoutPending: b('payout_pending'), paidOut: b('paid_out'), feesAbsorbed: b('fee_expense'), pledgeCount: Number(r.active),
+    });
+  }
+  return out;
+}
+
 export interface PledgeBalance {
   pledgeId: string;
   pledged: number;
@@ -209,13 +242,13 @@ export interface PledgeBalance {
   balance: number; // > 0 owed, < 0 overpaid
 }
 
-export async function pledgeBalances(q: Db, eventId: string): Promise<Map<string, PledgeBalance>> {
+export async function pledgeBalances(q: Db, eventId: string | string[]): Promise<Map<string, PledgeBalance>> {
   const rows = await q.query<{ pledge_id: string; pledged: number; recv: number }>(
     `SELECT pledge_id,
             (-COALESCE(SUM(amount) FILTER (WHERE account='pledge_income'),0))::bigint AS pledged,
             COALESCE(SUM(amount) FILTER (WHERE account='receivable'),0)::bigint AS recv
-       FROM ledger_entries WHERE event_id=$1 AND pledge_id IS NOT NULL GROUP BY pledge_id`,
-    [eventId],
+       FROM ledger_entries WHERE event_id = ANY($1::text[]) AND pledge_id IS NOT NULL GROUP BY pledge_id`,
+    [Array.isArray(eventId) ? eventId : [eventId]],
   );
   const m = new Map<string, PledgeBalance>();
   for (const r of rows) {

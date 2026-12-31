@@ -10,6 +10,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "observability": { "enabled": true },
+  // Run next to the database (Neon, AWS Frankfurt): a page asks it several things, and each trip from far away costs time.
+  "placement": { "region": "aws:eu-central-1" },
   // Background jobs (UTC). Every 30 minutes so the free Neon database can sleep in between; 23:00 UTC = 02:00 Kampala.
   "triggers": { "crons": ["*/30 * * * *", "0 23 * * *"] },
   // Settings that are not secret. Kept as secrets in the Cloudflare dashboard (this repository is public):

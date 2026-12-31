@@ -114,3 +114,8 @@ body {
 }
 .contact-flash { animation: contact-flash 1.8s ease-out 0.3s 1; }
 @media (prefers-reduced-motion: reduce) { .contact-flash { animation: none; outline: 3px solid rgb(var(--accent)); outline-offset: 2px; } }
+
+/* The line shown while the next page is on its way (components/NavProgress.tsx). */
+.nav-progress { position: fixed; top: 0; left: 0; z-index: 80; height: 3px; width: 92%; background: rgb(var(--accent, 214 158 46)); animation: nav-progress 6s cubic-bezier(.1, .7, .2, 1) both; pointer-events: none; }
+@keyframes nav-progress { from { transform: scaleX(0); transform-origin: left; } to { transform: scaleX(1); transform-origin: left; } }
+@media (prefers-reduced-motion: reduce) { .nav-progress { animation: none; } }
