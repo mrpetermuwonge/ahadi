@@ -62,12 +62,6 @@ function ShareWindow({ slug, title, close }: { slug: string; title: string; clos
   const box = useRef<HTMLDivElement>(null);
   const closeRef = useRef(close);
   closeRef.current = close;
-  const [qr, setQr] = useState(false);
-  const [copied, setCopied] = useState<'link' | 'text' | null>(null);
-  const link = `${window.location.origin}/e/${slug}`;
-  const text = t('share.waText', { title, link });
-  const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const canQuick = typeof navigator.share === 'function';
 
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
@@ -87,6 +81,37 @@ function ShareWindow({ slug, title, close }: { slug: string; title: string; clos
     return () => { document.removeEventListener('keydown', key); document.body.style.overflow = overflow; before?.focus?.(); };
   }, []);
 
+  return (
+    <div className="fixed inset-0 z-[70] bg-ink/50 flex items-end sm:items-center justify-center sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="share-h"
+        className="card rounded-b-none sm:rounded-b-2xl w-full max-w-md max-h-[92vh] overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] outline-none">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id="share-h" className="text-xl font-bold">{t('share.heading')}</h2>
+            <p className="text-sm text-muted truncate">{title}</p>
+          </div>
+          <button type="button" className="btn-ghost min-h-[44px] w-11 px-0 shrink-0 text-xl" aria-label={t('a.close')} onClick={close}>×</button>
+        </div>
+        <ShareOptions slug={slug} title={title} link={`${window.location.origin}/e/${slug}`} />
+      </div>
+    </div>
+  );
+}
+
+/** Every way to share one event: the phone's own menu, a QR code, each place, the link and a ready message. */
+export function ShareOptions({ slug, title, link, withQr = true }: { slug: string; title: string; link: string; withQr?: boolean }) {
+  const { t } = useT();
+  const [qr, setQr] = useState(false);
+  const [copied, setCopied] = useState<'link' | 'text' | null>(null);
+  // Known only in the browser, so the page looks the same on the server and at the first paint.
+  const [phone, setPhone] = useState(false);
+  const [canQuick, setCanQuick] = useState(false);
+  useEffect(() => {
+    setPhone(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+    setCanQuick(typeof navigator.share === 'function');
+  }, []);
+  const text = t('share.waText', { title, link });
+
   async function copy(what: 'link' | 'text') {
     try {
       await navigator.clipboard.writeText(what === 'link' ? link : text);
@@ -99,20 +124,11 @@ function ShareWindow({ slug, title, close }: { slug: string; title: string; clos
   }
 
   return (
-    <div className="fixed inset-0 z-[70] bg-ink/50 flex items-end sm:items-center justify-center sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="share-h"
-        className="card rounded-b-none sm:rounded-b-2xl w-full max-w-md max-h-[92vh] overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] outline-none">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 id="share-h" className="text-xl font-bold">{t('share.heading')}</h2>
-            <p className="text-sm text-muted truncate">{title}</p>
-          </div>
-          <button type="button" className="btn-ghost min-h-[44px] w-11 px-0 shrink-0 text-xl" aria-label={t('a.close')} onClick={close}>×</button>
-        </div>
-        <div className={`mt-4 grid gap-2 ${canQuick ? 'grid-cols-2' : ''}`}>
+    <>
+        {(canQuick || withQr) && <div className={`mt-4 grid gap-2 ${canQuick && withQr ? 'grid-cols-2' : ''}`}>
           {canQuick && <button type="button" className="btn-primary px-3" onClick={quick}>{t('share.quick')}</button>}
-          <button type="button" className="btn-outline px-3" aria-expanded={qr} onClick={() => setQr(!qr)}>{t(qr ? 'share.hideQr' : 'share.showQr')}</button>
-        </div>
+          {withQr && <button type="button" className="btn-outline px-3" aria-expanded={qr} onClick={() => setQr(!qr)}>{t(qr ? 'share.hideQr' : 'share.showQr')}</button>}
+        </div>}
         {qr && (
           <div className="mt-4 text-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -120,7 +136,7 @@ function ShareWindow({ slug, title, close }: { slug: string; title: string; clos
             <p className="hint">{t('share.qrHint')}</p>
           </div>
         )}
-        <ul className="mt-5 grid grid-cols-4 gap-y-4 gap-x-1">
+        <ul className={`mt-5 grid grid-cols-4 gap-y-4 gap-x-1 ${withQr ? '' : 'sm:grid-cols-7'}`}>
           {PLACES.filter((p) => phone || !p.phoneOnly).map((p) => {
             const href = p.href({ link, title, text });
             return (
@@ -136,10 +152,9 @@ function ShareWindow({ slug, title, close }: { slug: string; title: string; clos
         <label className="label mt-5" htmlFor="share-link">{t('share.link')}</label>
         <div className="flex gap-2">
           <input id="share-link" readOnly className="input min-w-0" value={link} onFocus={(e) => e.target.select()} />
-          <button type="button" className="btn-outline px-4 shrink-0" onClick={() => copy('link')}>{copied === 'link' ? t('a.copied') : t('a.copy')}</button>
+          <button type="button" className="btn-outline px-4 shrink-0 whitespace-nowrap" onClick={() => copy('link')}>{copied === 'link' ? t('a.copied') : t('a.copy')}</button>
         </div>
         <button type="button" className="btn-ghost w-full mt-2" onClick={() => copy('text')}>{copied === 'text' ? t('a.copied') : t('share.copyText')}</button>
-      </div>
-    </div>
+    </>
   );
 }

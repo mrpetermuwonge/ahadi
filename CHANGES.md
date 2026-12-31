@@ -1,20 +1,28 @@
-# Ahadi v1.38 – Changes
+# Ahadi v1.39 – Changes
 
-*31 Dec 2026 · A real dashboard for organizers*
+*31 Dec 2026 · Share your event on every platform*
 
-## Latest changes in this version (v1.38)
+## Latest changes in this version (v1.39)
 
-- My events now opens with a greeting and four figures for all your events together: events, pledges (and how many in the last 7 days), money pledged (and how much waits to be confirmed), and money collected.
-- Quick actions: what is waiting for you, a new event, the pledge card and QR code, and inviting your committee.
-- The latest six pledges from all your events, without phone numbers.
-- A Share button on every open event in the list.
-- On computers, a menu down the side. Phones keep the menu at the bottom.
+- The Share page of an event now offers WhatsApp, Facebook, X, Telegram, LinkedIn, Reddit and email (plus Messenger, SMS and Quick share on phones), not only WhatsApp. The pledge card is unchanged.
 
 ---
 
 ## Earlier versions (for reference)
 
 Each section below happened in an earlier version, shown newest first.
+
+<!-- Changes made in v1.38 (31 Dec 2026) -->
+### v1.38 · 31 Dec 2026 · A real dashboard for organizers
+
+> Happened in **v1.38**, not in this version.
+
+- My events now opens with a greeting and four figures for all your events together: events, pledges (and how many in the last 7 days), money pledged (and how much waits to be confirmed), and money collected.
+- Quick actions: what is waiting for you, a new event, the pledge card and QR code, and inviting your committee.
+- The latest six pledges from all your events, without phone numbers.
+- A Share button on every open event in the list.
+- On computers, a menu down the side. Phones keep the menu at the bottom.
+<!-- End of v1.38 -->
 
 <!-- Changes made in v1.37 (31 Dec 2026) -->
 ### v1.37 · 31 Dec 2026 · Share any event from the homepage, and faster pages

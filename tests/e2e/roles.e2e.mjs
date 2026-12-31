@@ -197,6 +197,14 @@ export async function runRoleTests(BASE) {
     await page.getByRole('dialog', { name: 'Share this event' }).waitFor();
   });
 
+  await test('organizer share page offers every place, not only WhatsApp', async (page) => {
+    await login(page, ORGANIZER);
+    const id = await eventId(page);
+    await page.goto(`/app/e/${id}/share`);
+    for (const n of ['WhatsApp', 'Facebook', 'X', 'Telegram', 'LinkedIn', 'Reddit', 'Email']) await page.getByRole('link', { name: n, exact: true }).waitFor({ timeout: 10_000 });
+    expect(await page.getByRole('button', { name: 'Download card' }).count() === 1, 'pledge card missing');
+  });
+
   await test('password: chosen after the first code, enough on this browser, code on a new one, wrong one refused', async (page) => {
     const email = `pw${Date.now()}@example.com`;
     const testCode = async (p) => (await p.locator('text=/Test code/').first().innerText()).match(/(\d{6})/)[1];
