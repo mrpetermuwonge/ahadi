@@ -52,20 +52,18 @@ export function usePledgerMe(opts: { entry?: boolean } = {}) {
 }
 
 /**
- * For pages outside the portal (homepage): visiting them ends the pledger's verification, and logs an organizer out
- * when they said "This is a shared phone" at login.
+ * For pages outside the portal (homepage): visiting them ends the pledger's verification. An organizer stays logged in
+ * until they log out (or, on a shared phone, close the browser).
  */
-export function EndPledgerSession({ sharedLogin = false }: { sharedLogin?: boolean }) {
+export function EndPledgerSession() {
   useEffect(() => {
     endPledgerSession();
-    if (sharedLogin) void apiSend('/api/auth/logout', { ifShared: true });
     const onShow = (e: PageTransitionEvent) => {
       if (e.persisted) endPledgerSession();
-      if (e.persisted) void apiSend('/api/auth/logout', { ifShared: true });
     };
     window.addEventListener('pageshow', onShow);
     return () => window.removeEventListener('pageshow', onShow);
-  }, [sharedLogin]);
+  }, []);
   return null;
 }
 

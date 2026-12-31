@@ -12,13 +12,16 @@ const Body = z.object({
   intent: z.enum(['auto', 'organizer']).optional(),
   shared: z.boolean().optional(),
   newPassword: z.boolean().optional(),
+  // From "Create your account".
+  name: z.string().max(80).optional(),
+  password: z.string().max(200).optional(),
   next: z.string().max(200).regex(/^\/(?!\/)/).nullable().optional(),
 });
 
 /** Check the login code and send the person to the right portal (organizer dashboard or pledger portal). */
 export const POST = api(async (req) => {
   const b = Body.parse(await req.json());
-  const r = await smartLogin(await getDb(), { kind: b.kind, value: b.value, code: b.code, intent: b.intent ?? 'auto', next: b.next ?? null, shared: b.shared, newPassword: b.newPassword });
+  const r = await smartLogin(await getDb(), { kind: b.kind, value: b.value, code: b.code, intent: b.intent ?? 'auto', next: b.next ?? null, shared: b.shared, newPassword: b.newPassword, name: b.name, password: b.password });
   const res = NextResponse.json({ ok: true, portal: r.portal, redirect: r.redirect });
   const secure = process.env.NODE_ENV === 'production';
   if (r.portal === 'organizer') {

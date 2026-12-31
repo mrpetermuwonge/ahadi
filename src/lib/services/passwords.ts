@@ -106,7 +106,7 @@ export async function setPassword(db: Db, user: { id: string; email: string | nu
   if (changed) {
     try {
       if (await canSendOptionalEmail(db)) {
-        await emailOne(db, user.email, 'Your Ahadi password was changed', 'The password of your Ahadi account was just changed. If this was not you, choose a new password with "Email me a code" on the login page and contact Ahadi.', '/login');
+        await emailOne(db, user.email, 'Your Ahadi password was changed', 'The password of your Ahadi account was just changed. If this was not you, tap "Forgot password?" on the login page and contact Ahadi.', '/login');
       }
     } catch (e) { reportError(e, 'password notice'); }
   }

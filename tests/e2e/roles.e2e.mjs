@@ -156,11 +156,12 @@ export async function runRoleTests(BASE) {
     expect(!(await page.getByText('Waiting to be confirmed').count()), 'still waiting after confirming');
   });
 
-  await test('login page: email only; shared phone is logged out on the homepage, own phone is not', async (page) => {
-    expect(!(await page.getByText('Get a code on WhatsApp').count()), 'phone login still offered');
+  await test('login page: email only; stays logged in on every page (also a shared phone) until logging out', async (page) => {
     for (const shared of [true, false]) {
       await page.goto('/login');
-      await page.getByLabel('Email').fill(ORGANIZER);
+      expect(!(await page.getByText('Get a code on WhatsApp').count()), 'phone login still offered');
+      await page.getByRole('button', { name: 'Forgot password?' }).click();
+      await page.getByLabel('Email address').fill(ORGANIZER);
       if (shared) await page.getByLabel(/This is a shared phone/).check();
       await page.getByRole('button', { name: 'Email me a code' }).click();
       const code = (await page.locator('text=/Test code/').first().innerText()).match(/(\d{6})/)[1];
@@ -170,11 +171,50 @@ export async function runRoleTests(BASE) {
       await page.waitForURL(/\/app/);
       const cookie = (await page.context().cookies()).find((c) => c.name === 'ahadi_session');
       expect(shared ? cookie.expires === -1 : cookie.expires > Date.now() / 1000 + 86400 * 25, `cookie lifetime (shared: ${shared})`);
+      const id = await eventId(page);
+      const slug = (await page.goto(`/app/e/${id}`), await page.getByRole('link', { name: 'View', exact: true }).getAttribute('href'));
+      for (const p of ['/', '/help', '/my', '/terms', '/privacy', slug]) {
+        await page.goto(p);
+        await page.getByRole('button', { name: 'Your account' }).waitFor({ timeout: 10_000 });
+      }
+      await page.goto('/login'); // nothing to log in to: straight on
+      await page.waitForURL(/\/app$/);
       await page.goto('/');
-      await page.waitForTimeout(1200);
+      await page.getByRole('button', { name: 'Your account' }).click();
+      await page.locator('header').getByRole('button', { name: 'Log out' }).click();
+      await page.getByRole('link', { name: 'Log in', exact: true }).first().waitFor();
+      expect(!(await page.getByRole('button', { name: 'Your account' }).count()), 'still shown as logged in');
       await page.goto('/app');
-      await page.waitForURL(shared ? /\/login/ : /\/app$/);
+      await page.waitForURL(/\/login/);
     }
+  });
+
+  await test('Back: previous Ahadi page in public, one level up in the dashboard, never into the login form', async (page) => {
+    const back = () => page.getByRole('link', { name: 'Back', exact: true }).click();
+    await page.goto('/help'); // opened from outside: nowhere to go back to
+    await back();
+    await page.waitForURL((u) => u.pathname === '/');
+    const slug = await page.locator('#happening a[href^="/e/"]').first().getAttribute('href');
+    await page.goto(slug);
+    await page.locator('header a[href^="/help"]').click();
+    await page.waitForURL(/\/help/);
+    await page.locator('footer a[href="/terms"]').click();
+    await page.waitForURL(/\/terms/);
+    await back();
+    await page.waitForURL(/\/help/);
+    await back();
+    await page.waitForURL((u) => u.pathname === slug);
+    await back();
+    await page.waitForURL((u) => u.pathname === '/');
+    await login(page, ORGANIZER);
+    const id = await eventId(page);
+    await page.goto(`/app/e/${id}/share`);
+    for (const to of [`/app/e/${id}`, '/app', '/']) { await back(); await page.waitForURL((u) => u.pathname === to); }
+    await page.goto('/app/account/password');
+    for (const to of ['/app/account', '/app']) { await back(); await page.waitForURL((u) => u.pathname === to); }
+    await page.goto('/app/new');
+    await page.getByRole('button', { name: 'Back' }).click();
+    await page.waitForURL(/\/app$/);
   });
 
   await test('share an event straight from the homepage: window with every place, QR code, link; Escape closes it', async (page) => {
@@ -205,30 +245,35 @@ export async function runRoleTests(BASE) {
     expect(await page.getByRole('button', { name: 'Download card' }).count() === 1, 'pledge card missing');
   });
 
-  await test('password: chosen after the first code, enough on this browser, code on a new one, wrong one refused', async (page) => {
+  await test('create account, then log in: name and password at sign-up, code proves the email, code again on a new browser, wrong password refused', async (page) => {
     const email = `pw${Date.now()}@example.com`;
     const testCode = async (p) => (await p.locator('text=/Test code/').first().innerText()).match(/(\d{6})/)[1];
+    await page.goto('/');
+    await page.getByRole('link', { name: /Start an event/ }).first().click();
+    await page.waitForURL(/\/signup\?next=/);
     await page.goto('/login?next=/app/account');
-    await page.getByRole('button', { name: 'Email me a code' }).click();
-    expect(!(await page.locator('text=/Test code/').count()), 'code sent without an email address');
-    await page.getByLabel('Email').fill(email);
-    await page.getByRole('button', { name: 'Email me a code' }).click();
+    await page.getByRole('link', { name: 'Create account' }).click();
+    await page.waitForURL(/\/signup\?next=/);
+    await page.getByLabel('Your name').fill('Grace Akello');
+    await page.getByLabel('Email address').fill(email);
+    await page.locator('#password').fill('password123');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.getByText('too easy to guess').waitFor();
+    await page.locator('#password').fill('three blue goats');
+    await page.getByRole('button', { name: 'Create account' }).click();
     await page.getByLabel('Enter the 6-digit code').fill(await testCode(page));
     await page.locator('form button.btn-primary').click();
-    await page.waitForURL(/account\/password/);
-    await page.getByLabel('New password').fill('password123');
-    await page.getByRole('button', { name: 'Save password' }).click();
-    await page.getByText('too easy to guess').waitFor();
-    await page.getByLabel('New password').fill('three blue goats');
-    await page.getByRole('button', { name: 'Save password' }).click();
-    await page.waitForURL(/\/app\/account$/);
+    await page.waitForURL(/\/app\/account$/); // no extra password page
     await page.getByRole('link', { name: 'Change password' }).waitFor();
-    const logIn = async (p, pw) => { await p.goto('/login'); await p.getByLabel('Email').fill(email); await p.locator('#password').fill(pw); await p.locator('form button.btn-primary').click(); };
+    expect((await page.locator('body').innerText()).includes('Grace Akello'), 'name not saved');
+    const logIn = async (p, pw) => { await p.goto('/login'); await p.getByLabel('Email address').fill(email); await p.locator('#password').fill(pw); await p.locator('form button.btn-primary').click(); };
     await post(page, '/api/auth/logout', {});
     await logIn(page, 'not this one');
     await page.getByText('The email or password is not right').waitFor();
     await logIn(page, 'three blue goats');
     await page.waitForURL(/\/app$/);
+    await page.goBack(); // the login form is not in the way
+    expect(!page.url().includes('/login'), 'Back led to the login form');
     const other = await page.context().browser().newContext({ baseURL: new URL(page.url()).origin });
     const p2 = await other.newPage();
     await logIn(p2, 'three blue goats');

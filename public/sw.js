@@ -7,7 +7,7 @@
    Every build registers /sw.js?v=<build>, so each version has its own cache and old copies are deleted.
    A new version waits: it takes over when the person taps "Update now" (the page sends 'ahadi:update'). */
 const CACHE = `ahadi-${new URL(self.location.href).searchParams.get('v') || 'dev'}`;
-const PUBLIC_PAGE = (p) => p === '/' || p === '/help' || p === '/privacy' || p === '/terms' || p === '/login' || /^\/e\/[^/]+\/?$/.test(p);
+const PUBLIC_PAGE = (p) => p === '/' || p === '/help' || p === '/privacy' || p === '/terms' || p === '/login' || p === '/signup' || /^\/e\/[^/]+\/?$/.test(p);
 const SHELL = ['/', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

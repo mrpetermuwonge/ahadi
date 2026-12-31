@@ -67,7 +67,7 @@ const nextConfig = {
         ],
       },
       // Pages opened with a private link: never tell another site the address, never show up in a search.
-      ...['/p/:path*', '/c/:path*', '/join/:path*', '/login'].map((source) => ({ source, headers: privateLink })),
+      ...['/p/:path*', '/c/:path*', '/join/:path*', '/login', '/signup'].map((source) => ({ source, headers: privateLink })),
     ];
   },
 };

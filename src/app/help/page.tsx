@@ -1,3 +1,4 @@
+import { AccountNav } from '@/components/AccountNav';
 import Link from 'next/link';
 import { getT } from '@/i18n/server';
 import { Logo } from '@/components/Brand';
@@ -24,7 +25,7 @@ export default async function HelpPage({ searchParams: __sp }: { searchParams: P
   const { t } = (await getT());
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="mx-auto w-full max-w-3xl flex items-center justify-between px-4 py-3"><Logo /><div className="flex items-center gap-2"><ContactNav /><LangSwitcher /></div></header>
+      <header className="mx-auto w-full max-w-3xl flex items-center justify-between px-4 py-3"><Logo /><div className="flex items-center gap-2"><ContactNav /><LangSwitcher /><AccountNav /></div></header>
       <nav className="mx-auto w-full max-w-3xl px-4"><BackLink fallback="/" /></nav>
       <main className="mx-auto w-full max-w-3xl px-4 pb-12 flex-1 space-y-6">
         <div>

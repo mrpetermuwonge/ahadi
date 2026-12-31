@@ -1,3 +1,4 @@
+import { AccountNav } from '@/components/AccountNav';
 import { Logo } from '@/components/Brand';
 import { BackLink } from '@/components/BackLink';
 import { getT } from '@/i18n/server';
@@ -10,7 +11,7 @@ export default async function Terms() {
   const { t } = (await getT());
   return (
     <div className="mx-auto max-w-2xl px-4 py-6">
-      <Logo />
+      <div className="flex items-center justify-between min-h-[40px]"><Logo /><AccountNav /></div>
       <div className="mt-2"><BackLink fallback="/" /></div>
       <article className="card p-6 mt-4 space-y-4 leading-relaxed">
         <h1 className="text-2xl font-bold">{t('legal.terms')}</h1>

@@ -7,7 +7,7 @@ import { PledgeSummary, type Me } from '@/components/PledgerAccess';
 import { apiGet, apiSend, clearDeviceData } from '@/components/client-utils';
 
 /** "My pledges" without a login: what was pledged on this phone, and a way to get a lost link back. */
-export function SavedPledges() {
+export function SavedPledges({ loggedIn }: { loggedIn: boolean }) {
   const { t } = useT();
   const [me, setMe] = useState<Extract<Me, { verified: true }> | null>(null);
   const [failed, setFailed] = useState(false);
@@ -48,7 +48,7 @@ export function SavedPledges() {
         <p className="text-sm text-muted mt-1 mb-3">{t('ask.hint')}</p>
         <AskForLink />
       </section>
-      <p className="text-center text-sm text-muted">{t('mine.organizer')} <Link href="/login" className="text-brand font-semibold underline">{t('a.login')}</Link></p>
+      {!loggedIn && <p className="text-center text-sm text-muted">{t('mine.organizer')} <Link href="/login" className="text-brand font-semibold underline">{t('a.login')}</Link></p>}
       <Link href="/help" className="block text-center text-sm text-brand font-semibold min-h-[44px]">{t('hp.needHelp')}</Link>
     </div>
   );

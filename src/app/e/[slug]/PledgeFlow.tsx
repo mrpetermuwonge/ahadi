@@ -227,7 +227,7 @@ export function PledgeFlow({ event, quickAmounts, fee, tips }: PledgeFlowProps) 
             <div className="text-5xl" aria-hidden>✓</div>
             <h2 id="pf-h" ref={headingRef} tabIndex={-1} className="text-xl font-bold mt-2">{t('pf.laterDone', { date: d.dueDate })}</h2>
             <a href={`/p/${doneLater}`} className="btn-primary w-full mt-5">{t('pay.backToPledge')}</a>
-            <a href="/login?next=/app/new" className="btn-ghost w-full mt-2">{t('grow.cta')}</a>
+            <a href="/signup?next=/app/new" className="btn-ghost w-full mt-2">{t('grow.cta')}</a>
           </div>
         ) : duplicate ? (
           <div className="card p-6 mt-4">

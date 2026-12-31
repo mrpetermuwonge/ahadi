@@ -1,7 +1,7 @@
 import type { Db } from '../db';
-import { consumeCode, parseIdentifier, signInUser, type IdKind } from './auth';
+import { AuthError, consumeCode, parseIdentifier, signInUser, type IdKind } from './auth';
 import { openPledgerSession } from './pledgerAccess';
-import { trustDevice } from './passwords';
+import { passwordProblem, setPassword, trustDevice } from './passwords';
 
 /**
  * One login for everyone. After the code, the number decides where the person lands:
@@ -35,9 +35,12 @@ export type LoginResult =
 
 export async function smartLogin(
   db: Db,
-  a: { kind: IdKind; value: string; code: string; intent: 'auto' | 'organizer'; next?: string | null; shared?: boolean; newPassword?: boolean },
+  a: { kind: IdKind; value: string; code: string; intent: 'auto' | 'organizer'; next?: string | null; shared?: boolean; newPassword?: boolean; name?: string; password?: string },
 ): Promise<LoginResult> {
   const identifier = parseIdentifier(a.kind, a.value);
+  // Checked before the code is used up, so the same code still works after choosing a better password.
+  const problem = a.password ? passwordProblem(a.password, a.kind === 'email' ? identifier : null) : null;
+  if (problem) throw new AuthError(problem);
   await consumeCode(db, identifier, a.code, 'login');
   if (a.kind === 'phone' && a.intent === 'auto') {
     const r = await rolesForPhone(db, identifier);
@@ -48,7 +51,12 @@ export async function smartLogin(
   const { token, userId } = await signInUser(db, a.kind, identifier, { shared: a.shared });
   const deviceToken = a.shared || a.kind !== 'email' ? null : await trustDevice(db, userId, token);
   let redirect = a.next ?? '/app';
-  if (a.kind === 'email') {
+  const name = a.name?.trim().replace(/\s+/g, ' ');
+  if (name && name.length >= 2) await db.query('UPDATE users SET name=$2 WHERE id=$1 AND name IS NULL', [userId, name]);
+  if (a.kind === 'email' && a.password) {
+    // The code proved the email, which is all it takes to choose a password. The one just typed is the one that counts.
+    await setPassword(db, { id: userId, email: identifier }, token, a.password);
+  } else if (a.kind === 'email') {
     // First login, or "forgot my password": choose a password before going on.
     const [has] = await db.query('SELECT 1 AS yes FROM user_passwords WHERE user_id=$1', [userId]);
     if (!has || a.newPassword) redirect = `/app/account/password?next=${encodeURIComponent(redirect)}`;

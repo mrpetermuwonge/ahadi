@@ -1,16 +1,28 @@
-# Ahadi v1.39 – Changes
+# Ahadi v1.40 – Changes
 
-*31 Dec 2026 · Share your event on every platform*
+*31 Dec 2026 · Clear sign-up and log-in, and Back that goes back*
 
-## Latest changes in this version (v1.39)
+## Latest changes in this version (v1.40)
 
-- The Share page of an event now offers WhatsApp, Facebook, X, Telegram, LinkedIn, Reddit and email (plus Messenger, SMS and Quick share on phones), not only WhatsApp. The pledge card is unchanged.
+- Log in and Create account are now two separate pages. Creating an account asks for a name, email and password, then a code by email proves the address.
+- The log-in page has "Forgot password?" and a Show button for the password.
+- While someone is logged in, every page shows a round button with their initials: their pages and Log out. It stays until they log out, also on the homepage and on event pages. People who only pledged see a heart that opens their pledges on this phone.
+- "This is a shared phone" now logs out when the browser is closed, no longer when opening the homepage.
+- Back goes to the page that was really shown before. In the dashboard it goes one level up. It never leads into the log-in form.
 
 ---
 
 ## Earlier versions (for reference)
 
 Each section below happened in an earlier version, shown newest first.
+
+<!-- Changes made in v1.39 (31 Dec 2026) -->
+### v1.39 · 31 Dec 2026 · Share your event on every platform
+
+> Happened in **v1.39**, not in this version.
+
+- The Share page of an event now offers WhatsApp, Facebook, X, Telegram, LinkedIn, Reddit and email (plus Messenger, SMS and Quick share on phones), not only WhatsApp. The pledge card is unchanged.
+<!-- End of v1.39 -->
 
 <!-- Changes made in v1.38 (31 Dec 2026) -->
 ### v1.38 · 31 Dec 2026 · A real dashboard for organizers

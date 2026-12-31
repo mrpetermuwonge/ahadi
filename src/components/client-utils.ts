@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { forgetTrail } from './trail';
 
 export type ApiResult<T = any> = { ok: true; data: T } | { ok: false; error: string; extra?: any; status: number };
 
@@ -119,6 +120,7 @@ export const withCommas = (s: string) => (s ? Number(digits(s)).toLocaleString('
  * (they can hold a phone number). Never throws.
  */
 export async function clearDeviceData() {
+  forgetTrail();
   try {
     navigator.serviceWorker?.controller?.postMessage('ahadi:clear');
     if (typeof caches !== 'undefined') for (const k of await caches.keys()) await caches.delete(k);

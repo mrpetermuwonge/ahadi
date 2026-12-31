@@ -1,3 +1,4 @@
+import { AccountNav } from '@/components/AccountNav';
 import Link from 'next/link';
 import { getT } from '@/i18n/server';
 import { Logo } from '@/components/Brand';
@@ -15,7 +16,7 @@ export default async function DownloadPage() {
   const apk = app.apk as Apk | null;
   return (
     <div className="mx-auto max-w-md px-4 py-4 space-y-4">
-      <Logo />
+      <div className="flex items-center justify-between min-h-[40px]"><Logo /><AccountNav /></div>
       <BackLink fallback="/" />
       <section className="card p-6 space-y-3">
         <h1 className="text-2xl font-bold">{t('ins.title')}</h1>

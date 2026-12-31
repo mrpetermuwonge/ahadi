@@ -1,4 +1,5 @@
 'use client';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useT } from '@/components/I18n';
 import { Alert } from '@/components/Ui';
@@ -12,6 +13,7 @@ interface Draft { type: string; title: string; date: string; target: string; sto
 
 /** 4-step event wizard with progress dots and an autosaved draft. */
 export function Wizard({ templates }: { templates: Tpl[] }) {
+  const router = useRouter();
   const { t } = useT();
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -59,7 +61,7 @@ export function Wizard({ templates }: { templates: Tpl[] }) {
   return (
     <div className="max-w-lg mx-auto">
       <div className="flex items-center justify-between">
-        <button className="btn-ghost px-3 min-h-[44px]" onClick={() => (step > 1 ? setStep(step - 1) : history.back())}>← {t('a.back')}</button>
+        <button className="btn-ghost px-3 min-h-[44px]" onClick={() => (step > 1 ? setStep(step - 1) : router.push('/app'))}>← {t('a.back')}</button>
         <div className="flex gap-2" aria-label={t('wiz.step', { n: step })}>
           {[1, 2, 3, 4].map((n) => <span key={n} className={`h-2 rounded-full transition-all ${n <= step ? 'w-7 bg-brand' : 'w-2 bg-line'}`} />)}
         </div>

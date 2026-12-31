@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAppConfig, useT } from '@/components/I18n';
 import { Alert } from '@/components/Ui';
@@ -8,7 +8,7 @@ import { apiSend } from '@/components/client-utils';
 import { tidyPhone } from '@/lib/phone';
 
 type Kind = 'phone' | 'email';
-type Step = 'choose' | 'enter' | 'code';
+type Step = 'choose' | 'enter' | 'forgot' | 'code';
 type Sent = { identifier: string; channel: string; devCode?: string };
 
 /** Remembers "waiting for a code" for 10 minutes, so opening the email app and coming back does not lose the step. */
@@ -17,18 +17,23 @@ const CODE_MS = 10 * 60_000;
 const RESEND_SECONDS = 30;
 
 /**
- * Login for people who run events: Google, or email and password. A 6-digit code by email follows on a new device or
- * after some idle days, and replaces the password the first time or when it is forgotten. Phone login appears only when a WhatsApp or
+ * Two pages, one form. Log in: Google, or email and password; a 6-digit code by email follows on a new device or after
+ * some idle days; "Forgot password?" sends a code and then asks for a new one. Create account: name, email and password,
+ * then the code that proves the email. Phone login appears only when a WhatsApp or
  * SMS service is connected (PHONE_MESSAGES=automatic).
  */
-export function LoginForm({ next, google, emailReady, initialError }: { next: string | null; google: boolean; emailReady: boolean; initialError: string | null }) {
+export function LoginForm({ mode, next, google, emailReady, initialError }: { mode: 'login' | 'signup'; next: string | null; google: boolean; emailReady: boolean; initialError: string | null }) {
   const { t, locale } = useT();
   const { manual, siteKey } = useAppConfig();
   const [kind, setKind] = useState<Kind>(manual ? 'email' : 'phone');
   const [step, setStep] = useState<Step>(manual ? 'enter' : 'choose');
   const [value, setValue] = useState('');
   const [password, setPassword] = useState('');
-  /** The code is for the first login or a forgotten password: the next page asks for a new password. */
+  const [name, setName] = useState('');
+  const [show, setShow] = useState(false);
+  const signup = mode === 'signup';
+  const other = `/${signup ? 'login' : 'signup'}${next ? `?next=${encodeURIComponent(next)}` : ''}`;
+  /** The code is for a forgotten password: the next page asks for a new password. */
   const [fresh, setFresh] = useState(false);
   const [code, setCode] = useState('');
   const [sent, setSent] = useState<Sent | null>(null);
@@ -38,20 +43,20 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
   const [human, setHuman] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const [wait, setWait] = useState(0);
-  const emailBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     try {
       const w = JSON.parse(localStorage.getItem(WAITING) ?? 'null');
-      if (w && Date.now() - w.at < CODE_MS && typeof w.identifier === 'string') {
+      if (w && Date.now() - w.at < CODE_MS && typeof w.identifier === 'string' && (w.mode ?? 'login') === mode) {
         setKind(w.kind === 'phone' ? 'phone' : 'email');
         setSent({ identifier: w.identifier, channel: w.channel });
         setShared(!!w.shared);
         setFresh(!!w.fresh);
+        setName(w.name ?? '');
         setStep('code');
       }
     } catch { /* storage blocked: start from the beginning */ }
-  }, []);
+  }, [mode]);
   useEffect(() => {
     if (wait <= 0) return;
     const id = setTimeout(() => setWait(wait - 1), 1000);
@@ -65,11 +70,11 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
     setSent(s);
     setFresh(isFresh);
     setCode('');
-    setPassword('');
+    if (!signup) setPassword(''); // creating an account: saved together with the right code
     setStep('code');
     setWait(RESEND_SECONDS);
     try {
-      localStorage.setItem(WAITING, JSON.stringify({ kind, identifier: s.identifier, channel: s.channel, shared, fresh: isFresh, at: Date.now() }));
+      localStorage.setItem(WAITING, JSON.stringify({ mode, name, kind, identifier: s.identifier, channel: s.channel, shared, fresh: isFresh, at: Date.now() }));
     } catch { /* storage blocked */ }
   }
 
@@ -80,7 +85,7 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
     setError(null);
     const r = await apiSend<Sent & { redirect?: string }>('/api/auth/password', { email: value, password, shared, locale, human, next });
     setRound((n) => n + 1);
-    if (r.ok && r.data.redirect) { window.location.href = r.data.redirect; return; }
+    if (r.ok && r.data.redirect) { window.location.replace(r.data.redirect); return; }
     setBusy(false);
     if (!r.ok) return setError(r.error);
     codeSent(r.data, false);
@@ -90,7 +95,7 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
     if (busy) return;
     setBusy(true);
     setError(null);
-    const r = await apiSend<Sent>('/api/auth/request', { kind, value: to, locale, human });
+    const r = await apiSend<Sent>('/api/auth/request', { kind, value: to, locale, human, ...(signup && password ? { newPassword: password } : {}) });
     setBusy(false);
     setRound((n) => n + 1); // a bot-check token works once
     if (!r.ok) return setError(r.error);
@@ -102,14 +107,14 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
     if (!sent) return;
     setBusy(true);
     setError(null);
-    const r = await apiSend<{ redirect: string }>('/api/auth/verify', { kind, value: sent.identifier, code, intent: next ? 'organizer' : 'auto', next, shared, newPassword: fresh });
+    const r = await apiSend<{ redirect: string }>('/api/auth/verify', { kind, value: sent.identifier, code, intent: next ? 'organizer' : 'auto', next, shared, newPassword: fresh, ...(signup ? { name: name.trim() || undefined, password: password || undefined } : {}) });
     if (!r.ok) {
       setBusy(false);
       return setError(r.error);
     }
     forgetWaiting();
     // The server picks the portal: organizer dashboard, or pledger portal for numbers that only pledge.
-    window.location.href = r.data.redirect;
+    window.location.replace(r.data.redirect); // Back must not return to this form
   }
 
   const choose = (k: Kind) => {
@@ -136,8 +141,8 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
   return (
     <div className="space-y-4">
       <div className="card p-6">
-        <h1 className="text-2xl font-bold">{t('login.title')}</h1>
-        <p className="text-sm text-muted mt-1">{t('login.oneDoor')}</p>
+        <h1 className="text-2xl font-bold">{t(!manual ? 'login.title' : signup ? 'sgn.title' : step === 'forgot' || (step === 'code' && fresh) ? 'sgn.forgotTitle' : 'a.login')}</h1>
+        <p className="text-sm text-muted mt-1">{t(manual && signup ? 'sgn.sub' : step === 'forgot' ? 'sgn.forgotSub' : 'login.oneDoor')}</p>
         {error && <div className="mt-4"><Alert kind="bad">{t(`err.${error}` as any)}</Alert></div>}
 
         {step === 'choose' && (
@@ -166,42 +171,63 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
             {kind === 'email' && !emailReady ? (
               <Alert kind="warn">{t(google ? 'login.noEmailUseGoogle' : 'err.email_not_set_up')}</Alert>
             ) : (
-              <form onSubmit={kind === 'email' ? withPassword : (e) => { e.preventDefault(); void send(value); }} className="space-y-4">
+              <form onSubmit={kind === 'email' && !signup ? withPassword : (e) => { e.preventDefault(); void send(value); }} className="space-y-4">
+                {signup && (
+                  <div>
+                    <label htmlFor="name" className="label">{t('acct.name')}</label>
+                    <input id="name" name="name" className="input text-lg" autoComplete="name" placeholder={t('acct.namePh')} minLength={2} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} required />
+                  </div>
+                )}
                 <div>
                   <label htmlFor="ident" className="label">{t(kind === 'phone' ? 'login.phone' : 'login.email')}</label>
                   {kind === 'phone' ? (
                     <input id="ident" className="input text-lg" inputMode="tel" autoComplete="tel" placeholder="0772 123 456"
                       value={value} onChange={(e) => setValue(e.target.value)} onBlur={(e) => setValue(tidyPhone(e.target.value))} required autoFocus />
                   ) : (
-                    <input id="ident" ref={emailBox} type="email" name="email" className="input text-lg" inputMode="email" autoComplete="username" placeholder="name@gmail.com"
+                    <input id="ident" type="email" name="email" className="input text-lg" inputMode="email" autoComplete="username" placeholder="name@gmail.com"
                       value={value} onChange={(e) => setValue(e.target.value)} required />
                   )}
                   {kind === 'phone' && <p className="hint">{t('login.phoneHint')}</p>}
                 </div>
                 {kind === 'email' && (
                   <div>
-                    <label htmlFor="password" className="label">{t('pw.label')}</label>
-                    <input id="password" name="password" type="password" className="input text-lg" autoComplete="current-password" maxLength={128}
-                      value={password} onChange={(e) => setPassword(e.target.value)} required />
+                    <div className="flex items-end justify-between gap-3">
+                      <label htmlFor="password" className="label">{t('pw.label')}</label>
+                      {!signup && <button type="button" className="text-sm font-semibold text-brand underline min-h-[36px]" onClick={() => { setError(null); setStep('forgot'); }}>{t('sgn.forgot')}</button>}
+                    </div>
+                    <div className="relative">
+                      <input id="password" name="password" type={show ? 'text' : 'password'} className="input text-lg pr-20" autoComplete={signup ? 'new-password' : 'current-password'} minLength={signup ? 8 : undefined} maxLength={128}
+                        value={password} onChange={(e) => setPassword(e.target.value)} required />
+                      <button type="button" aria-pressed={show} aria-label={t('pw.show')} className="absolute right-1 inset-y-1 px-3 text-sm font-semibold text-brand" onClick={() => setShow(!show)}>{t(show ? 'sgn.hide' : 'sgn.show')}</button>
+                    </div>
+                    {signup && <p className="hint">{t('pw.rule')}</p>}
                   </div>
                 )}
                 {sharedBox}
                 <HumanCheck onToken={setHuman} round={round} />
-                <button className="btn-primary w-full" disabled={busy || (!!siteKey && !human)}>{busy ? t('a.loading') : t(kind === 'email' ? 'a.login' : 'login.sendCode')}</button>
-                {kind === 'email' && (
-                  <div className="border-t border-line pt-4">
-                    <p className="text-sm text-muted">{t('login.firstOrForgot')}</p>
-                    <button type="button" className="btn-outline w-full mt-2" disabled={busy || (!!siteKey && !human)}
-                      onClick={() => { if (emailBox.current?.reportValidity()) void send(value, true); }}>{t('login.emailCode')}</button>
-                  </div>
-                )}
+                <button className="btn-primary w-full" disabled={busy || (!!siteKey && !human)}>{busy ? t('a.loading') : t(signup ? 'sgn.create' : kind === 'email' ? 'a.login' : 'login.sendCode')}</button>
               </form>
             )}
             {!manual && <button type="button" className="btn-ghost w-full" onClick={back}>{t('login.changeMethod')}</button>}
+            {(signup || google || !manual) && (
             <p className="text-xs text-muted">
               {t('login.consent')} <Link className="underline" href="/terms">{t('legal.terms')}</Link> · <Link className="underline" href="/privacy">{t('legal.privacy')}</Link>
             </p>
+            )}
           </div>
+        )}
+
+        {step === 'forgot' && (
+          <form onSubmit={(e) => { e.preventDefault(); void send(value, true); }} className="mt-5 space-y-4">
+            <div>
+              <label htmlFor="ident" className="label">{t('login.email')}</label>
+              <input id="ident" type="email" name="email" className="input text-lg" inputMode="email" autoComplete="username" placeholder="name@gmail.com" value={value} onChange={(e) => setValue(e.target.value)} required autoFocus />
+            </div>
+            {sharedBox}
+            <HumanCheck onToken={setHuman} round={round} />
+            <button className="btn-primary w-full" disabled={busy || (!!siteKey && !human)}>{busy ? t('a.loading') : t('login.emailCode')}</button>
+            <button type="button" className="btn-ghost w-full" onClick={back}>{t('sgn.backToLogin')}</button>
+          </form>
         )}
 
         {step === 'code' && sent && (
@@ -223,6 +249,12 @@ export function LoginForm({ next, google, emailReady, initialError }: { next: st
           </form>
         )}
       </div>
+      {manual && step !== 'code' && (
+        <div className="card p-4 text-center">
+          <p className="text-sm text-muted">{t(signup ? 'sgn.have' : 'sgn.newHere')}</p>
+          <Link href={other} replace className="btn-outline w-full mt-2">{t(signup ? 'a.login' : 'sgn.create')}</Link>
+        </div>
+      )}
       {manual && (
         <p className="text-sm text-center text-muted">
           {t('login.pledger')} <Link href="/my" className="text-brand font-semibold underline">{t('login.pledgerLink')}</Link>

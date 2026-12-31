@@ -1,3 +1,4 @@
+import { AccountNav } from '@/components/AccountNav';
 import Link from 'next/link';
 import { getDb } from '@/lib/db';
 import { currentUser } from '@/lib/web';
@@ -18,7 +19,7 @@ export default async function JoinPage(ctx: { params: Promise<{ token: string }>
   const { t } = await getT();
   return (
     <div className="min-h-screen">
-      <header className="mx-auto max-w-md flex items-center justify-between px-4 py-3"><Logo /><LangSwitcher /></header>
+      <header className="mx-auto max-w-md flex items-center justify-between px-4 py-3"><Logo /><div className="flex items-center gap-2"><LangSwitcher /><AccountNav /></div></header>
       <main className="mx-auto max-w-md px-4 pb-10">
         <div className="card p-6 mt-2 space-y-4">
           {v.state === 'gone' ? (
@@ -33,7 +34,10 @@ export default async function JoinPage(ctx: { params: Promise<{ token: string }>
               {v.state === 'approved' ? <Link className="btn-primary w-full" href={`/app/e/${v.eventId}`}>{t('home.goEvents')}</Link>
                 : v.state === 'waiting' ? <Alert kind="ok">{t('jn.waiting')}</Alert>
                   : user ? <JoinButton token={token} email={user.email ?? ''} />
-                    : <Link className="btn-primary w-full" href={`/login?next=${encodeURIComponent(`/join/${token}`)}`}>{t('jn.login')}</Link>}
+                    : <div className="grid gap-2">
+                        <Link className="btn-primary w-full" href={`/login?next=${encodeURIComponent(`/join/${token}`)}`}>{t('jn.login')}</Link>
+                        <Link className="btn-outline w-full" href={`/signup?next=${encodeURIComponent(`/join/${token}`)}`}>{t('sgn.create')}</Link>
+                      </div>}
             </>
           )}
         </div>

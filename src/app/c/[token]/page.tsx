@@ -1,3 +1,4 @@
+import { AccountNav } from '@/components/AccountNav';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getDb } from '@/lib/db';
@@ -23,7 +24,7 @@ export default async function ConfirmPage(ctx: { params: Promise<{ token: string
   const p = v.pledge;
   return (
     <div className={`${toneClass(p.type)} min-h-screen`}>
-      <header className="mx-auto max-w-md flex items-center justify-between px-4 py-3"><Logo /><LangSwitcher /></header>
+      <header className="mx-auto max-w-md flex items-center justify-between px-4 py-3"><Logo /><div className="flex items-center gap-2"><LangSwitcher /><AccountNav /></div></header>
       <main className="mx-auto max-w-md px-4 pb-10">
         <div className="card p-6 mt-2 space-y-4">
           {v.state === 'expired' ? (

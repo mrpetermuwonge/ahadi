@@ -1,3 +1,4 @@
+import { AccountNav } from '@/components/AccountNav';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { receiptData } from '@/lib/services/receipts';
@@ -29,7 +30,7 @@ export default async function ReceiptPage(__ctx: { params: Promise<{ no: string 
   ];
   return (
     <div className={`${toneClass(r.type)} min-h-screen`}>
-      <header className="mx-auto max-w-md px-4 py-3"><Logo /></header>
+      <header className="mx-auto max-w-md flex items-center justify-between px-4 py-3"><Logo /><AccountNav /></header>
       <nav className="mx-auto max-w-md px-4"><BackLink fallback={`/e/${r.slug}`} /></nav>
       <main className="mx-auto max-w-md px-4 pb-10">
         <div className="card p-6 mt-2">

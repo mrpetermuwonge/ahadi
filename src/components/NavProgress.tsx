@@ -1,9 +1,30 @@
 'use client';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { arrived } from './trail';
 
 /** A thin line at the top from the moment a link is tapped until the next page is there, so a tap is never silent. */
-export const NavProgress = () => <Suspense fallback={null}><Line /></Suspense>;
+export const NavProgress = () => <Suspense fallback={null}><Line /><Trail /></Suspense>;
+
+/** Notes each page shown, for the Back links (trail.ts). */
+function Trail() {
+  const path = usePathname();
+  const query = useSearchParams().toString();
+  const byHistory = useRef<boolean | null>(null);
+  useEffect(() => {
+    const pop = () => { byHistory.current = true; };
+    const show = (e: PageTransitionEvent) => { if (e.persisted) arrived(location.pathname + location.search, true); };
+    window.addEventListener('popstate', pop);
+    window.addEventListener('pageshow', show);
+    return () => { window.removeEventListener('popstate', pop); window.removeEventListener('pageshow', show); };
+  }, []);
+  useEffect(() => {
+    if (byHistory.current === null) byHistory.current = (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'back_forward';
+    arrived(location.pathname + location.search, byHistory.current);
+    byHistory.current = false;
+  }, [path, query]);
+  return null;
+}
 
 function Line() {
   const at = `${usePathname()}?${useSearchParams()}`;

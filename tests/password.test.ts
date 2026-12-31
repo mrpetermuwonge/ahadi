@@ -148,6 +148,26 @@ describe('password login', () => {
     await expect(loginWithPassword(db, { email: 'third@example.com', password: PW, device: c.device })).rejects.toMatchObject({ code: 'account_suspended' });
   });
 
+  it('create account: name and password are saved with the right code only; an existing account keeps its name', async () => {
+    const signup = (code: string, extra: any = {}) => smartLogin(db, { kind: 'email', value: EMAIL, code, intent: 'organizer', next: '/app/new', name: '  Grace   Akello ', password: PW, ...extra });
+    await requestCode(db, { kind: 'email', value: EMAIL });
+    await expect(signup(lastCode(), { password: 'short' })).rejects.toMatchObject({ code: 'password_short' });
+    const wrong = lastCode() === '000000' ? '000001' : '000000';
+    await expect(signup(wrong)).rejects.toMatchObject({ code: 'wrong_code' });
+    expect((await db.query('SELECT 1 FROM users')).length).toBe(0); // nothing is made before the email is proven
+    const r = await signup(lastCode()); // the weak password did not use the code up
+    if (r.portal !== 'organizer') throw new Error('portal');
+    expect(r.redirect).toBe('/app/new');
+    expect((await userFromToken(db, r.sessionToken))!).toMatchObject({ name: 'Grace Akello', has_password: true });
+    expect('token' in (await loginWithPassword(db, { email: EMAIL, password: PW, device: r.deviceToken }))).toBe(true);
+    // Signing up again with the same, proven email: same account, the password typed last counts.
+    await requestCode(db, { kind: 'email', value: EMAIL });
+    const again = await signup(lastCode(), { name: 'Someone Else', password: 'four green goats' });
+    if (again.portal !== 'organizer') throw new Error('portal');
+    expect((await db.query('SELECT name FROM users'))).toEqual([{ name: 'Grace Akello' }]);
+    await expect(loginWithPassword(db, { email: EMAIL, password: PW, device: again.deviceToken })).rejects.toMatchObject({ code: 'wrong_login' });
+  });
+
   it('refuses short and easy passwords', () => {
     expect(passwordProblem('short', EMAIL)).toBe('password_short');
     expect(passwordProblem('x'.repeat(20), EMAIL)).toBe('password_easy');

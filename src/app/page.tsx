@@ -16,14 +16,14 @@ import { getDb } from '@/lib/db';
 import { EVENT_TYPES, isSombre, toneClass } from '@/lib/eventTypes';
 import { formatDate } from '@/lib/time';
 import { ShareEvent } from '@/components/ShareEvent';
+import { AccountNav } from '@/components/AccountNav';
 import { ContactNav } from '@/components/ContactNav';
 import { LogoutButton } from './app/LogoutButton';
 
 export default async function Landing() {
   const { t } = (await getT());
   const account = await currentUser();
-  // "This is a shared phone": coming to the homepage ends that login, so the page is already shown as logged out.
-  const user = account?.session_shared ? null : account;
+  const user = account; // still logged in here too, until they log out
   // Events whose owners chose to be shown here (and Ahadi approved). Hidden entirely when there are none.
   const db = await getDb();
   const events = await featuredEvents(db);
@@ -39,18 +39,20 @@ export default async function Landing() {
       <header className="mx-auto w-full max-w-5xl flex items-center justify-between gap-2 px-4 py-3">
         <span className="shrink-0"><Logo /></span>
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <ContactNav />
+          {/* The smallest phones have no room for it here; the contact section is on this same page. */}
+          <span className="max-[359px]:hidden"><ContactNav /></span>
           <LangSwitcher />
           <Link href="/my" className="btn-ghost min-h-[44px] px-3 hidden md:inline-flex whitespace-nowrap">{t('nav.myPledges')}</Link>
           {/* Always visible: "Log in" when signed out, "My events" (with a person icon) when signed in. */}
           {user ? (
-            <Link href="/app" aria-label={t('nav.events')} className="btn-outline shrink-0 min-h-[40px] px-3 max-[359px]:px-2.5 text-sm whitespace-nowrap gap-1.5">
+            <Link href="/app" aria-label={t('nav.events')} className="btn-outline shrink-0 min-h-[40px] px-3 hidden sm:inline-flex text-sm whitespace-nowrap gap-1.5">
               <svg aria-hidden viewBox="0 0 24 24" className="w-4 h-4 hidden sm:block max-[359px]:block" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" /></svg>
               <span className="max-[359px]:sr-only">{t('nav.events')}</span>
             </Link>
           ) : (
             <Link href="/login" className="btn-primary shrink-0 min-h-[40px] px-4 text-sm whitespace-nowrap">{t('a.login')}</Link>
           )}
+          <AccountNav />
         </div>
       </header>
 
@@ -60,7 +62,7 @@ export default async function Landing() {
             <h1 className="text-4xl md:text-5xl font-extrabold leading-tight tracking-tight">{t('landing.hero')}</h1>
             <p className="mt-4 text-lg text-muted">{t('landing.sub')}</p>
             <div className="mt-6 flex flex-col sm:flex-row gap-3">
-              <Link href={user ? '/app' : '/login?next=/app/new'} className="btn-primary text-lg">{t(user ? 'home.goEvents' : 'landing.cta')}</Link>
+              <Link href={user ? '/app' : '/signup?next=/app/new'} className="btn-primary text-lg">{t(user ? 'home.goEvents' : 'landing.cta')}</Link>
               {/* Pledgers' way in, visible on phones too (the header link is hidden on small screens). */}
               <Link href="/my" className="btn-outline text-lg">
                 <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 5h11M9 12h11M9 19h11M4 5h.01M4 12h.01M4 19h.01" /></svg>
@@ -117,7 +119,7 @@ export default async function Landing() {
         </section>
 
         <FeaturedEvents slides={slides} />
-        <EndPledgerSession sharedLogin={!!account?.session_shared} />
+        <EndPledgerSession />
 
         <section className="bg-card border-y border-line/60">
           <div className="mx-auto max-w-5xl px-4 py-10">

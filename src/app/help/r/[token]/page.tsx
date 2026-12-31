@@ -1,3 +1,4 @@
+import { AccountNav } from '@/components/AccountNav';
 import { notFound } from 'next/navigation';
 import { getDb } from '@/lib/db';
 import { requestByToken } from '@/lib/services/supportRequests';
@@ -18,7 +19,7 @@ export default async function SupportRequestPage(__ctx: { params: Promise<{ toke
   const { t } = (await getT());
   return (
     <div className="min-h-screen">
-      <header className="mx-auto max-w-2xl flex items-center justify-between px-4 py-3"><Logo /><LangSwitcher /></header>
+      <header className="mx-auto max-w-2xl flex items-center justify-between px-4 py-3"><Logo /><div className="flex items-center gap-2"><LangSwitcher /><AccountNav /></div></header>
       <nav className="mx-auto max-w-2xl px-4"><BackLink fallback="/help" /></nav>
       <main className="mx-auto max-w-2xl px-4 pb-12 space-y-4">
         <section className="card p-5">

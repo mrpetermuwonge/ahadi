@@ -1,3 +1,4 @@
+import { AccountNav } from '@/components/AccountNav';
 import { notFound } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { getDb } from '@/lib/db';
@@ -31,7 +32,7 @@ export default async function PledgePage(__ctx: { params: Promise<{ token: strin
   const p = v.pledge;
   const verified = await canViewPledge(db, (await cookies()).get(DEVICE_COOKIE)?.value, params.token);
   const header = (
-    <header className="mx-auto max-w-md flex items-center justify-between px-4 py-3"><Logo /><div className="flex items-center gap-2"><ContactNav topic="pledge" /><LangSwitcher /></div></header>
+    <header className="mx-auto max-w-md flex items-center justify-between px-4 py-3"><Logo /><div className="flex items-center gap-2"><ContactNav topic="pledge" /><LangSwitcher /><AccountNav /></div></header>
   );
   if (!verified) {
     return (

@@ -130,7 +130,7 @@ export default async function AdminPage({ searchParams: __sp }: { searchParams: 
           </nav>
         </aside>
         <div className="min-w-0">
-      <nav className="pt-2"><BackLink fallback="/app" /></nav>
+      <nav className="pt-2"><BackLink fallback="/app" up /></nav>
       <main className="py-4">
         <div className="flex flex-wrap items-center gap-2 mb-4">
           <h1 className="text-2xl font-bold">{t(TAB_KEY[tab])}</h1>

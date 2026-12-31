@@ -1,3 +1,4 @@
+import { AccountNav } from '@/components/AccountNav';
 import { notFound } from 'next/navigation';
 import { getDb } from '@/lib/db';
 import { getPayment } from '@/lib/services/payments';
@@ -29,7 +30,7 @@ export default async function PayPage(__ctx: { params: Promise<{ id: string }> }
   const backHref = p.purpose === 'pledge' ? `/p/${ctx.access_token}` : `/app/e/${ctx.event_id}/settings`;
   return (
     <div className={`${toneClass(ctx.type)} min-h-screen`}>
-      <header className="mx-auto max-w-md px-4 py-3"><Logo /></header>
+      <header className="mx-auto max-w-md flex items-center justify-between px-4 py-3"><Logo /><AccountNav /></header>
       <nav className="mx-auto max-w-md px-4 flex items-center justify-between gap-3">
         <BackLink fallback={backHref} />
         {ctx.pledger_name && <PledgerBadge name={ctx.pledger_name} phone={ctx.pledger_phone} label={(await getT()).t('mine.title')} tag={(await getT()).t('badge.pledger')} />}

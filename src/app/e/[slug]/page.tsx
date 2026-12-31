@@ -1,3 +1,4 @@
+import { AccountNav } from '@/components/AccountNav';
 import { notFound } from 'next/navigation';
 import { BackLink } from '@/components/BackLink';
 import type { Metadata } from 'next';
@@ -65,7 +66,7 @@ export default async function EventPage(__ctx: { params: Promise<{ slug: string 
     <div className={`${toneClass(e.type)} min-h-screen pb-28`}>
       <header className="mx-auto max-w-2xl flex items-center justify-between px-4 py-3">
         <Logo />
-        <div className="flex items-center gap-2"><ContactNav topic="pledge" /><LangSwitcher /></div>
+        <div className="flex items-center gap-2"><ContactNav topic="pledge" /><LangSwitcher /><AccountNav /></div>
       </header>
       <nav className="mx-auto max-w-2xl px-4"><BackLink fallback="/" /></nav>
       <main className="mx-auto max-w-2xl px-4">

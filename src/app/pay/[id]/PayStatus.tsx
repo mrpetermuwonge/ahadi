@@ -60,7 +60,7 @@ export function PayStatus({ initial, createdAt, timeoutSec, backHref, isPledge, 
         {isPledge && <div className="mt-6 rounded-xl bg-accent-soft p-4 text-left">
           <p className="font-bold">{t('grow.title')}</p>
           <p className="text-sm text-muted">{t('grow.text')}</p>
-          <Link href="/login?next=/app/new" className="btn-outline w-full mt-3">{t('grow.cta')}</Link>
+          <Link href="/signup?next=/app/new" className="btn-outline w-full mt-3">{t('grow.cta')}</Link>
         </div>}
       </div>
     );
