@@ -515,5 +515,18 @@
       "My events, the homepage and the event pages ask the database a few questions instead of one set per event. The money figures are worked out the same way as before.",
       "A thin line at the top shows at once that a tapped link is loading."
     ]
+  },
+  {
+    "version": "1.38",
+    "date": "31 Dec 2026",
+    "title": "A real dashboard for organizers",
+    "code_saved": true,
+    "changes": [
+      "My events now opens with a greeting and four figures for all your events together: events, pledges (and how many in the last 7 days), money pledged (and how much waits to be confirmed), and money collected.",
+      "Quick actions: what is waiting for you, a new event, the pledge card and QR code, and inviting your committee.",
+      "The latest six pledges from all your events, without phone numbers.",
+      "A Share button on every open event in the list.",
+      "On computers, a menu down the side. Phones keep the menu at the bottom."
+    ]
   }
 ]

@@ -4,6 +4,7 @@ import { eventTotals, eventTotalsMany } from '@/lib/ledger';
 import { createEvent, featuredEvents, myEvents, waitingTotals, waitingTotalsMany } from '@/lib/services/events';
 import { createPledge, recordManualPayment } from '@/lib/services/pledges';
 import { addDays, localDate } from '@/lib/time';
+import { overview } from '@/lib/services/overview';
 import { todoCards, todoCount, todoCounts } from '@/lib/services/messageTasks';
 
 /** Lists ask the database a fixed number of questions, and show exactly the same money as the one-by-one totals. */
@@ -51,6 +52,15 @@ describe('lists', () => {
     expect(many.get(ids[1]!)!.overpaid).toBe(10_000);
     expect(wait.get(ids[0]!)!.count).toBeGreaterThan(0);
     expect(todo.get(ids[0]!)).toBeGreaterThan(0);
+    // The dashboard adds up exactly what the events show one by one.
+    const all = await myEvents(db, 'u1');
+    const o = await overview(db, all, todo);
+    const sum = (f: (t: any) => number) => ids.reduce((x, id) => x + f(many.get(id)), 0);
+    expect(o).toMatchObject({ events: 4, active: 4, pledges: sum((t) => t.pledgeCount), week: sum((t) => t.pledgeCount) });
+    expect(o.money).toEqual([{ currency: 'UGX', pledged: sum((t) => t.pledged), collected: sum((t) => t.collected), waiting: ids.reduce((x, id) => x + wait.get(id)!.promised, 0) }]);
+    expect(o.recent.length).toBe(6);
+    expect(JSON.stringify(o)).not.toContain('+2567'); // no phone numbers on the overview
+    expect((await overview(db, await myEvents(db, 'u2'), new Map())).recent).toEqual([]); // never someone else's pledges
     // Waiting amounts against the previous one-event query.
     for (const id of ids) {
       const [o] = await db.query(`SELECT COUNT(*)::int AS count, COALESCE(SUM(x.pledged),0)::bigint AS pledged, COALESCE(SUM(GREATEST(x.owed,0)),0)::bigint AS promised, COUNT(*) FILTER (WHERE x.owed >= x.pledged)::int AS "unpaidCount"

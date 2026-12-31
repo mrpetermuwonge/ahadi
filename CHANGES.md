@@ -1,19 +1,31 @@
-# Ahadi v1.37 – Changes
+# Ahadi v1.38 – Changes
 
-*31 Dec 2026 · Share any event from the homepage, and faster pages*
+*31 Dec 2026 · A real dashboard for organizers*
 
-## Latest changes in this version (v1.37)
+## Latest changes in this version (v1.38)
 
-- Every event card on the homepage, and every event page, has a Share button. It opens a window with WhatsApp, Facebook, X, Telegram, Messenger, LinkedIn, Reddit, email, SMS, a QR code, the link and a ready message. On phones, Quick share opens the phone's own share menu.
-- The app now runs next to its database in Frankfurt, so each question to the database is answered much sooner.
-- My events, the homepage and the event pages ask the database a few questions instead of one set per event. The money figures are worked out the same way as before.
-- A thin line at the top shows at once that a tapped link is loading.
+- My events now opens with a greeting and four figures for all your events together: events, pledges (and how many in the last 7 days), money pledged (and how much waits to be confirmed), and money collected.
+- Quick actions: what is waiting for you, a new event, the pledge card and QR code, and inviting your committee.
+- The latest six pledges from all your events, without phone numbers.
+- A Share button on every open event in the list.
+- On computers, a menu down the side. Phones keep the menu at the bottom.
 
 ---
 
 ## Earlier versions (for reference)
 
 Each section below happened in an earlier version, shown newest first.
+
+<!-- Changes made in v1.37 (31 Dec 2026) -->
+### v1.37 · 31 Dec 2026 · Share any event from the homepage, and faster pages
+
+> Happened in **v1.37**, not in this version.
+
+- Every event card on the homepage, and every event page, has a Share button. It opens a window with WhatsApp, Facebook, X, Telegram, Messenger, LinkedIn, Reddit, email, SMS, a QR code, the link and a ready message. On phones, Quick share opens the phone's own share menu.
+- The app now runs next to its database in Frankfurt, so each question to the database is answered much sooner.
+- My events, the homepage and the event pages ask the database a few questions instead of one set per event. The money figures are worked out the same way as before.
+- A thin line at the top shows at once that a tapped link is loading.
+<!-- End of v1.37 -->
 
 <!-- Changes made in v1.36 (30 Dec 2026) -->
 ### v1.36 · 30 Dec 2026 · Email and password login, and a slideshow that keeps sliding

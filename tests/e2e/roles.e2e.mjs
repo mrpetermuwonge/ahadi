@@ -55,7 +55,7 @@ export async function runRoleTests(BASE) {
   const eventId = async (page) => {
     await page.goto('/app');
     const href = await page.locator('a[href^="/app/e/evt_"]').filter({ hasText: 'Sarah' }).first().getAttribute('href');
-    return href.split('/').pop();
+    return href.match(/evt_[a-z0-9]+/)[0];
   };
   const tabs = (page) => page.locator('nav[aria-label="Event"] a').allInnerTexts();
 
@@ -236,7 +236,7 @@ export async function runRoleTests(BASE) {
     await page.goto(`/app/e/${id}`);
     const t = await tabs(page);
     expect(t.includes('Settings') && t.includes('Withdraw') && t.includes('Ledger'), `tabs: ${t}`);
-    expect(await page.getByText('Your role: Organizer').first().isVisible(), 'role banner');
+    await page.getByText('Your role: Organizer').first().waitFor({ timeout: 10_000 });
     expect(await page.locator('a[href*="/export?format=csv"]').count() === 1, 'exports missing');
     await page.goto(`/app/e/${id}/ledger`);
     expect(await page.getByRole('button', { name: 'Record payment' }).count() === 0, 'organizer can record cash');

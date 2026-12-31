@@ -2,9 +2,9 @@
   "_readme": "min: the oldest version people may keep using. Raise it only for security or money fixes: older open apps are then stopped until they update. note: one short line about what is new. apk: filled in when an Android file is published (see docs/android.md).",
   "min": "1.34",
   "note": {
-    "en": "Share any event from the homepage, and faster pages.",
-    "lg": "Gabana omukolo gwonna okuva ku lupapula olusooka, era empapula zanguwa.",
-    "sw": "Shiriki tukio lolote kutoka ukurasa wa mwanzo, na kurasa za haraka zaidi."
+    "en": "My events is now a full dashboard.",
+    "lg": "Emikolo gyange kati eraga byonna awamu.",
+    "sw": "Matukio yangu sasa ni dashibodi kamili."
   },
   "apk": null
 }

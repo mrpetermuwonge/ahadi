@@ -6,6 +6,9 @@ import { getT } from '@/i18n/server';
 import { formatMoney, percent } from '@/lib/money';
 import { formatDate } from '@/lib/time';
 import { EVENT_GROUPS, toneClass, type EventType } from '@/lib/eventTypes';
+import { overview } from '@/lib/services/overview';
+import { ShareEvent } from '@/components/ShareEvent';
+import { Figures, QuickActions, RecentPledges } from './Overview';
 import { FolderTabs, type FolderColor, type FolderTab } from '@/components/FolderTabs';
 import { TypeIcon } from '@/components/Brand';
 import type { Key } from '@/i18n';
@@ -38,6 +41,8 @@ export default async function MyEventsPage({ searchParams: __sp }: { searchParam
   const db = await getDb();
   const all = await myEvents(db, user.id);
   const todo = manualMode() ? await todoCounts(db, all.filter((e: any) => e.status === 'active').map((e: any) => ({ id: e.id, role: e.role }))) : new Map<string, number>();
+  const o = await overview(db, all, todo);
+  const first = (user.name ?? '').trim().split(/\s+/)[0];
   const tab = TABS.some((x) => x.id === searchParams.tab) ? searchParams.tab! : 'all';
   const events = tab === 'all' ? all : all.filter((e) => tabOf(e) === tab);
   const tabs: FolderTab[] = TABS.map((x) => ({
@@ -48,9 +53,12 @@ export default async function MyEventsPage({ searchParams: __sp }: { searchParam
   }));
   return (
     <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t('dash.myEvents')}</h1>
-        <Link href="/app/new" className="btn-primary min-h-[44px]">+ {t('nav.new')}</Link>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold">{first ? t('ov.welcome', { name: first }) : t('dash.myEvents')}</h1>
+          {all.length > 0 && <p className="text-muted">{t('ov.sub')}</p>}
+        </div>
+        <Link href="/app/new" className="btn-primary min-h-[44px] shrink-0">+ {t('nav.new')}</Link>
       </div>
       {manualMode() && (!user.name || !user.contact_phone) && (
         // First login: who are you, and how can people reach you? Asked once, never used to log in.
@@ -76,18 +84,23 @@ export default async function MyEventsPage({ searchParams: __sp }: { searchParam
           <Link href="/app/new" className="btn-accent mt-5">{t('dash.createFirst')}</Link>
         </div>
       ) : (
-        <div className="mt-4">
+        <>
+        <Figures o={o} t={t} />
+        <QuickActions o={o} t={t} />
+        <div className="mt-5">
+        <h2 className="font-bold mb-2">{t('dash.myEvents')}</h2>
         <FolderTabs tabs={tabs} active={tab} label={t('dash.myEvents')}>
         {events.length === 0 && <p className="py-8 text-center text-muted">{t('dash.tabEmpty')}</p>}
-        <ul className="grid gap-3">
+        <ul className="grid grid-cols-1 gap-3">
           {events.map((e) => {
             const pct = percent(e.totals.collected, e.target_amount ? Number(e.target_amount) : e.totals.pledged);
             return (
-              <li key={e.id}>
+              <li key={e.id} className="relative">
+                {e.status === 'active' && !e.frozen && <ShareEvent slug={e.slug} title={e.title} icon className="absolute top-3 right-3 z-10 border border-line" />}
                 <Link href={`/app/e/${e.id}`} className={`${toneClass(e.type)} card tap p-4 flex gap-4 items-center hover:border-brand/40`}>
                   <span className="w-12 h-12 shrink-0 rounded-xl bg-brand-soft text-brand flex items-center justify-center"><TypeIcon type={e.type} /></span>
                   <span className="flex-1 min-w-0">
-                    <span className="block font-bold truncate">{e.title}</span>
+                    <span className="block font-bold truncate pr-12">{e.title}</span>
                     {!!todo.get(e.id) && <span className="chip bg-accent text-ink text-xs">{t('todo.count', { n: todo.get(e.id)! })}</span>}
                     <span className="block text-sm text-muted">{t(`type.${e.type}` as Key)}{e.event_date ? ` · ${formatDate(e.event_date)}` : ''} · {t(`role.${e.role}` as Key)}</span>
                     <span className="mt-2 block h-2 rounded-full bg-line overflow-hidden"><span className="block h-full bg-brand rounded-full" style={{ width: `${pct}%` }} /></span>
@@ -100,6 +113,8 @@ export default async function MyEventsPage({ searchParams: __sp }: { searchParam
         </ul>
         </FolderTabs>
         </div>
+        <RecentPledges o={o} t={t} when={formatDate} />
+        </>
       )}
     </div>
   );
